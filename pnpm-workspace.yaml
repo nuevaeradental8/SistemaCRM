@@ -1,6 +1,9 @@
 packages:
   - apps/*
   - packages/*
+overrides:
+  # GHSA-37g9-w4hg-h9qr (DoS en ws < 8.23), entra por socket.io-client.
+  ws: '>=8.23.0'
 allowBuilds:
   argon2: true
   esbuild: true

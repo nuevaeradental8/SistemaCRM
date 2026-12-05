@@ -1,0 +1,68 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { io } from 'socket.io-client';
+import { getToken, refreshSession } from '../lib/api';
+import { useAuth } from './auth';
+
+interface SyncState {
+  connected: boolean;
+  lastSync: Date | null;
+  online: boolean;
+}
+
+const Ctx = createContext<SyncState>({ connected: false, lastSync: null, online: true });
+export const useSync = () => useContext(Ctx);
+
+/** Qué queries invalida cada entidad que cambia en el servidor (sección 11). */
+const QUERIES_BY_ENTITY: Record<string, string[][]> = {
+  settings: [['settings'], ['settings-public'], ['settings-history'], ['devices']],
+  user: [['users']],
+};
+
+export function RealtimeProvider({ children }: { children: ReactNode }) {
+  const { status, me, reloadMe } = useAuth();
+  const qc = useQueryClient();
+  const [state, setState] = useState<SyncState>({ connected: false, lastSync: null, online: navigator.onLine });
+
+  // Sin conexión: aviso visible y acciones de escritura deshabilitadas (12.4.6).
+  useEffect(() => {
+    const update = () => {
+      const online = navigator.onLine;
+      if (online) delete document.documentElement.dataset.offline;
+      else document.documentElement.dataset.offline = '';
+      setState((s) => ({ ...s, online }));
+    };
+    update();
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (status !== 'authed') return;
+    // El handshake usa el access token en memoria; en cada reconexión se toma el vigente (16.5).
+    const socket = io({ path: '/socket.io', transports: ['websocket'], auth: (cb) => cb({ token: getToken() }) });
+    let hadConnected = false;
+    socket.on('connect', () => {
+      setState((s) => ({ ...s, connected: true, lastSync: new Date() }));
+      // Al reconectar se refresca todo lo que pudo cambiar mientras tanto.
+      if (hadConnected) void qc.invalidateQueries();
+      hadConnected = true;
+    });
+    socket.on('disconnect', () => setState((s) => ({ ...s, connected: false })));
+    socket.on('auth:error', () => void refreshSession());
+    socket.on('entity:changed', (ev: { entity: string; id: string }) => {
+      setState((s) => ({ ...s, lastSync: new Date() }));
+      for (const key of QUERIES_BY_ENTITY[ev.entity] ?? [[ev.entity]]) void qc.invalidateQueries({ queryKey: key });
+      if (ev.entity === 'user' && ev.id === me?.id) void reloadMe().catch(() => undefined);
+    });
+    return () => {
+      socket.close();
+    };
+  }, [status, me?.id, qc, reloadMe]);
+
+  return <Ctx.Provider value={state}>{children}</Ctx.Provider>;
+}

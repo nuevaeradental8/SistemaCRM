@@ -14,7 +14,7 @@ const schema = z.object({
     .string()
     .transform((s, ctx) => {
       try {
-        const keys = z.record(b64Key(32)).parse(JSON.parse(s));
+        const keys = z.record(z.string(), b64Key(32)).parse(JSON.parse(s));
         return Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, Buffer.from(v, 'base64')]));
       } catch {
         ctx.addIssue({ code: 'custom', message: 'FIELD_ENCRYPTION_KEYS tiene que ser JSON {keyId: base64}' });

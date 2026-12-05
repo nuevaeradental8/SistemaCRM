@@ -26,4 +26,23 @@ Sistema de gestión para Nueva Era Dental (insumos odontológicos, Mar del Plata
 React + TypeScript + Vite · NestJS · MongoDB 7 (replica set de un nodo, Docker) con Mongoose · Socket.IO · Agenda · pnpm workspaces (`apps/web`, `apps/api`, `packages/shared`). Despliegue en un VPS con Docker Compose y Caddy (sección 18).
 
 ## Comandos
-(Completar en la etapa 1: instalar, levantar Mongo, correr en desarrollo, tests, lint, seed.)
+Requisitos: Node 20+, pnpm, Docker (solo para el Mongo de desarrollo).
+
+```bash
+pnpm install
+cp .env.example .env            # completar los secretos (ver comentarios del archivo)
+pnpm db:up                      # Mongo 7 replica set rs0 con auth + Mailpit (http://localhost:8025)
+pnpm api bootstrap              # configuración por defecto e índices (idempotente, todos los entornos)
+pnpm api seed                   # 4 usuarios de ejemplo (solo desarrollo)
+pnpm api create-admin           # primer admin real (interactivo)
+pnpm dev                        # API :3000 + web :5173 (proxy /api y /socket.io)
+
+pnpm lint && pnpm typecheck
+pnpm test                       # unitarios + integración (replica set en memoria, sin Docker)
+pnpm e2e                        # Playwright escritorio + celular (API en memoria + build de la web)
+pnpm --filter @ned/api test:docker   # auditLog solo inserción contra el Mongo de Docker
+pnpm db:down
+```
+
+- Decisiones técnicas: `docs/decisiones.md`.
+- Íconos de la PWA: `node apps/web/scripts/icons.mjs` (a partir de `apps/web/public/icon.svg`).

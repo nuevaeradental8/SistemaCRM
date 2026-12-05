@@ -67,6 +67,7 @@ export function formatARS(cents: number): string {
   const abs = Math.abs(cents);
   const int = Math.floor(abs / 100)
     .toString()
+    // eslint-disable-next-line security/detect-unsafe-regex -- sobre los dígitos de un entero
     .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const dec = (abs % 100).toString().padStart(2, '0');
   return `${cents < 0 ? '-' : ''}$ ${int},${dec}`;
@@ -75,6 +76,8 @@ export function formatARS(cents: number): string {
 /** Texto ingresado por el usuario ("1.234,5" o "1234.50") a centavos. Devuelve null si no es válido. */
 export function parseARS(input: string): number | null {
   const s = input.replace(/[$\s]/g, '');
+  if (s.length > 20) return null; // los importes reales son cortos; corta antes de las regex
+  // eslint-disable-next-line security/detect-unsafe-regex -- entrada de 20 caracteres como máximo
   if (!/^-?\d{1,3}(\.\d{3})*(,\d{1,2})?$|^-?\d+([.,]\d{1,2})?$/.test(s)) return null;
   const normalized = /,\d{1,2}$/.test(s) || /\.\d{3}/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s.replace(',', '.');
   const [i = '0', d = ''] = normalized.replace('-', '').split('.');

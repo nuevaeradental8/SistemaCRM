@@ -7,6 +7,8 @@
     "create-admin": "node --env-file=../../.env -r @swc-node/register src/cli/create-admin.ts",
     "bootstrap": "node --env-file=../../.env -r @swc-node/register src/cli/bootstrap.ts",
     "seed": "node --env-file=../../.env -r @swc-node/register src/cli/seed.ts",
+    "e2e:server": "node -r @swc-node/register test/e2e-server.ts",
+    "test:docker": "node --env-file=../../.env node_modules/vitest/vitest.mjs run --config vitest.docker.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -16,13 +18,13 @@
     }
   },
   "dependencies": {
+    "@ned/shared": "workspace:*",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/mongoose": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/platform-socket.io": "^11.0.0",
     "@nestjs/websockets": "^11.0.0",
-    "@ned/shared": "workspace:*",
     "@zxcvbn-ts/language-common": "^3.0.4",
     "argon2": "^0.41.1",
     "cookie-parser": "^1.4.7",
@@ -30,13 +32,13 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.0",
     "nestjs-pino": "^4.2.0",
-    "nodemailer": "^6.9.16",
+    "nodemailer": "^10.6.3",
     "pino": "^9.6.0",
     "pino-http": "^10.3.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.1",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/testing": "^11.0.0",
@@ -47,7 +49,7 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/multer": "^1.4.12",
     "@types/node": "^22.10.2",
-    "@types/nodemailer": "^6.4.17",
+    "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^6.0.2",
     "mongodb-memory-server": "^10.1.2",
     "socket.io-client": "^4.8.1",

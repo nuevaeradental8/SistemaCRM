@@ -29,6 +29,7 @@ export function detectKind(buf: Buffer): FileKind | null {
   if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'webp';
   if (buf.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf';
   const head = buf.subarray(0, 1024).toString('utf8').trimStart();
+  // eslint-disable-next-line security/detect-unsafe-regex -- se aplica sobre 1 KB como máximo
   if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(head)) {
     // Un SVG con scripts o manejadores de eventos se rechaza.
     const all = buf.toString('utf8');
@@ -38,7 +39,7 @@ export function detectKind(buf: Buffer): FileKind | null {
   return null;
 }
 
-const fileSchema = new Schema(
+export const fileSchema = new Schema(
   {
     _id: String,
     kind: { type: String, required: true },
@@ -69,7 +70,10 @@ export class FilesService {
       throw new AppError('VALIDATION_ERROR', 400, `Tipo de archivo no permitido. Se aceptan: ${opts.allowed.join(', ').toUpperCase()}`);
     }
     const id = randomUUID();
+    // Rutas armadas con UPLOADS_DIR y un UUID generado acá o validado en read(): no hay datos del cliente.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
     await mkdir(this.dir(), { recursive: true });
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
     await writeFile(join(this.dir(), id), buf, { flag: 'wx' });
     await this.files.create({ _id: id, kind, size: buf.length, purpose: opts.purpose, createdBy: opts.userId ?? null });
     return id;
@@ -87,6 +91,7 @@ export class FilesService {
     }
     const meta = await this.files.findById(id).lean();
     if (!meta) throw notFound();
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- id validado con regex de UUID
     return { kind: meta.kind, data: await readFile(join(this.dir(), id)) };
   }
 }
