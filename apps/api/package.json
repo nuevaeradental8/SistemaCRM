@@ -55,6 +55,6 @@
     "socket.io-client": "^4.8.1",
     "supertest": "^7.0.0",
     "unplugin-swc": "^1.5.1",
-    "vitest": "^3.0.0"
+    "vitest": "^5.1.2"
   }
 }
