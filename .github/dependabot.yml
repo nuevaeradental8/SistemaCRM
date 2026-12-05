@@ -1,0 +1,23 @@
+# Actualización de dependencias (16.11): un único PR por semana, contra main, con todas las actualizaciones
+# (paquetes de npm y acciones de GitHub). El CI corre sobre ese PR antes de aceptarlo.
+version: 2
+
+multi-ecosystem-groups:
+  semanal:
+    target-branch: main
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Argentina/Buenos_Aires
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    multi-ecosystem-group: semanal
+    patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    multi-ecosystem-group: semanal
+    patterns: ['*']

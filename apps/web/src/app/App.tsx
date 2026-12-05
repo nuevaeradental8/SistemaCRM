@@ -1,0 +1,86 @@
+import { lazy, Suspense, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
+import { ToastProvider } from '../components/ui';
+import { ForgotPage, InvitationPage, LoginPage, ResetPage } from '../features/auth/pages';
+import { HomePage, Placeholder } from '../features/placeholder';
+import { AuthProvider, useAuth } from './auth';
+import { ReauthProvider } from './guards';
+import { Layout } from './Layout';
+import { RealtimeProvider } from './realtime';
+
+// 12.4.7: carga inicial liviana, cada sección se carga al entrar.
+const AccountPage = lazy(() => import('../features/account/AccountPage').then((m) => ({ default: m.AccountPage })));
+const BusinessPage = lazy(() => import('../features/settings/BusinessPage').then((m) => ({ default: m.BusinessPage })));
+const UsersPage = lazy(() => import('../features/settings/UsersPage').then((m) => ({ default: m.UsersPage })));
+const NotificationsPage = lazy(() => import('../features/settings/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const AuditPage = lazy(() => import('../features/settings/AuditPage').then((m) => ({ default: m.AuditPage })));
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { status } = useAuth();
+  const location = useLocation();
+  if (status === 'loading') return <div className="auth-page muted">Cargando…</div>;
+  if (status === 'anon') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return children;
+}
+
+function RequirePermission({ perm, children }: { perm: string; children: ReactNode }) {
+  const { can } = useAuth();
+  return can(perm) ? children : <Navigate to="/inicio" replace />;
+}
+
+const PLACEHOLDERS = [
+  '/pedidos',
+  '/pedidos/presupuestos',
+  '/tandas',
+  '/whatsapp',
+  '/mostrador',
+  '/inventario/productos',
+  '/inventario/reposicion',
+  '/inventario/distribuidores',
+  '/facturacion/remitos',
+  '/facturacion/manual',
+  '/facturacion/cobranzas',
+  '/clientes',
+];
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <ToastProvider>
+        <AuthProvider>
+          <ReauthProvider>
+            <RealtimeProvider>
+              <Suspense fallback={<div className="auth-page muted">Cargando…</div>}>
+                <Routes>
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/olvide" element={<ForgotPage />} />
+                  <Route path="/restablecer" element={<ResetPage />} />
+                  <Route path="/invitacion" element={<InvitationPage />} />
+                  <Route
+                    element={
+                      <RequireAuth>
+                        <Layout />
+                      </RequireAuth>
+                    }
+                  >
+                    <Route path="/inicio" element={<HomePage />} />
+                    {PLACEHOLDERS.map((p) => (
+                      <Route key={p} path={p} element={<Placeholder />} />
+                    ))}
+                    <Route path="/cuenta" element={<AccountPage />} />
+                    <Route path="/configuracion" element={<Navigate to="/configuracion/negocio" replace />} />
+                    <Route path="/configuracion/negocio" element={<RequirePermission perm="settings.manage"><BusinessPage /></RequirePermission>} />
+                    <Route path="/configuracion/usuarios" element={<RequirePermission perm="users.manage"><UsersPage /></RequirePermission>} />
+                    <Route path="/configuracion/avisos" element={<RequirePermission perm="settings.manage"><NotificationsPage /></RequirePermission>} />
+                    <Route path="/configuracion/auditoria" element={<RequirePermission perm="audit.view"><AuditPage /></RequirePermission>} />
+                  </Route>
+                  <Route path="*" element={<Navigate to="/inicio" replace />} />
+                </Routes>
+              </Suspense>
+            </RealtimeProvider>
+          </ReauthProvider>
+        </AuthProvider>
+      </ToastProvider>
+    </BrowserRouter>
+  );
+}

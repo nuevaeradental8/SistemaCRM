@@ -1,0 +1,41 @@
+// Datos de ejemplo (sección 14). Solo en desarrollo: se niega a correr en producción.
+// Etapa 1: los 4 usuarios de la demo. Cada etapa suma sus datos, todos marcados `example: true`.
+import { pinSchema } from '@ned/shared';
+import { hashSecret } from '../modules/auth/password';
+import { ensureSettings } from '../modules/settings/settings.service';
+import type { SettingsData } from '../modules/settings/settings.model';
+import { connect, run } from './db';
+
+const USERS = [
+  { name: 'Marina', email: 'marina@ejemplo.test', role: 'admin' },
+  { name: 'Julián', email: 'julian@ejemplo.test', role: 'ventas' },
+  { name: 'Sofía', email: 'sofia@ejemplo.test', role: 'ventas' },
+  // En la demo es "Depósito y reparto": el rol depósito ya incluye entregar (16.3).
+  { name: 'Hernán', email: 'hernan@ejemplo.test', role: 'deposito' },
+] as const;
+
+void run(async () => {
+  if (process.env.NODE_ENV === 'production') throw new Error('El seed de ejemplo nunca corre en producción.');
+  const password = process.env.SEED_PASSWORD ?? '';
+  const pin = process.env.SEED_PIN ?? '';
+  if (password.length < 10) throw new Error('Definí SEED_PASSWORD (mínimo 10 caracteres) en el .env');
+  if (!pinSchema.safeParse(pin).success) throw new Error('Definí SEED_PIN (4 a 6 dígitos) en el .env');
+
+  const conn = await connect();
+  const Users = conn.model('User');
+  const real = await Users.countDocuments({ example: { $ne: true } });
+  if (real > 0) throw new Error('La base tiene usuarios reales: el seed de ejemplo no se mezcla con datos reales.');
+
+  await ensureSettings(conn.model<SettingsData>('Settings'));
+  const [passwordHash, pinHash] = await Promise.all([hashSecret(password), hashSecret(pin)]);
+  for (const u of USERS) {
+    await Users.updateOne(
+      { email: u.email },
+      { $set: { ...u, passwordHash, pinHash, active: true, example: true, failedLogins: 0, lockedUntil: null, pinFailed: 0 } },
+      { upsert: true },
+    );
+    console.log(`✓ ${u.name} (${u.role}) — ${u.email}`);
+  }
+  console.log('\nContraseña: SEED_PASSWORD del .env · PIN: SEED_PIN del .env');
+  await conn.close();
+});

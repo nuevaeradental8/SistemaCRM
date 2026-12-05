@@ -1,0 +1,11 @@
+# Escaneo de secretos (16.11). Se usan todas las reglas de gitleaks.
+# Excepción: los tests usan contraseñas inventadas a propósito (login fallido, políticas de contraseña).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Contraseñas de prueba en tests"
+paths = [
+  '''^apps/api/test/.*\.ts$''',
+  '''^apps/web/e2e/.*\.ts$''',
+]

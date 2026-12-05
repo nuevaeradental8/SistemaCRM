@@ -1,3 +1,4 @@
+/* global db */
 // Inicialización de MongoDB (desarrollo y producción). Corre una sola vez, con el volumen vacío.
 // Crea los usuarios separados de 16.8 y deja auditLog como solo inserción para el usuario `app` (16.9).
 //
