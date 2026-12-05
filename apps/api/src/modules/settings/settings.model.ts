@@ -56,6 +56,27 @@ export const DEFAULT_SETTINGS = {
     ],
   },
   security: { idleLogoutHours: 8, screenLockMinutes: 10 },
+  sales: {
+    paymentMethods: [
+      { key: 'efectivo', label: 'Efectivo', active: true, channels: ['mostrador'] },
+      { key: 'transferencia', label: 'Transferencia', active: true, channels: ['mostrador', 'pedido'] },
+      { key: 'debito', label: 'Débito', active: true, channels: ['mostrador'] },
+      { key: 'credito', label: 'Crédito', active: true, channels: ['mostrador'] },
+      { key: 'qr', label: 'QR / Mercado Pago', active: true, channels: ['mostrador'] },
+      { key: 'contra_reembolso', label: 'Contra reembolso', active: true, channels: ['pedido'] },
+      { key: 'cuenta_corriente', label: 'Cuenta corriente', active: true, channels: ['mostrador', 'pedido'] },
+    ],
+    defaultVatRate: 2100,
+    priceRounding: 1,
+    allowBelowCost: false,
+  },
+  credit: {
+    defaultTermDays: 30, // TODO(confirmar) 15.7: plazo general o por cliente
+    defaultLimitCents: 0, // 0 = cuenta corriente no habilitada hasta que se autorice un tope
+    overLimitPolicy: 'autorizar',
+    overdueGraceDays: 0,
+  },
+  limits: { maxDiscountPct: 10 /* TODO(confirmar) 15.8 */ },
 } satisfies Record<SettingsSection, unknown>;
 
 /** Valores que el admin tiene que revisar: la pantalla los marca "a confirmar" hasta que se guarde su sección. */
@@ -67,6 +88,8 @@ export const DEFAULT_TO_CONFIRM = [
   'business.address',
   'remito.pointOfSale',
   'remito.mode',
+  'credit.defaultTermDays',
+  'limits.maxDiscountPct',
 ];
 
 /** Listas de catálogo (7.11 Inventario). Se editan con /catalog-lists para poder renombrar y fusionar. */

@@ -91,3 +91,96 @@ export async function seedInventory(conn: Connection, userId: Types.ObjectId | n
   });
   return { created: true };
 }
+
+// Clientes de la demo (sección 14): 6 clientes, 4 socios del Círculo. Los CUIT de la demo no tienen dígito
+// verificador válido: acá se corrigió el último dígito. Topes en centavos.
+export const EXAMPLE_CUSTOMERS = [
+  { key: 'C01', name: 'Dra. Valeria Sosa', cuit: '27284512362', ivaCondition: 'Monotributo', circulo: { member: true, license: 'MP 4512' }, phone: '+54 9 223 512-3344', email: 'vsosa.odonto@gmail.com', deliveryAddress: 'Rivadavia 2875, 2° B', preferredPayment: 'transferencia', creditLimitCents: 30_000_000 },
+  { key: 'C02', name: 'Clínica Dental Atlántica SRL', cuit: '30712345671', ivaCondition: 'Responsable Inscripto', circulo: { member: false, license: '' }, phone: '+54 9 223 400-1188', email: 'compras@dentalatlantica.com.ar', deliveryAddress: 'Av. Colón 3410', preferredPayment: 'cuenta_corriente', creditLimitCents: 150_000_000 },
+  { key: 'C03', name: 'Dr. Martín Iturralde', cuit: '20301128747', ivaCondition: 'Monotributo', circulo: { member: true, license: 'MP 3877' }, phone: '+54 9 223 488-1029', email: 'iturralde.mj@hotmail.com', deliveryAddress: 'San Luis 1920', preferredPayment: 'circulo', creditLimitCents: 0 },
+  { key: 'C04', name: 'Od. Lucía Ferreyra', cuit: '27356671207', ivaCondition: 'Monotributo', circulo: { member: true, license: 'MP 6021' }, phone: '+54 9 223 600-7781', email: 'lu.ferreyra.odo@gmail.com', deliveryAddress: 'Juan B. Justo 5120', preferredPayment: 'contra_reembolso', creditLimitCents: 15_000_000 },
+  { key: 'C05', name: 'Consultorio Sonrisas (Dr. Gómez)', cuit: '20258744110', ivaCondition: 'Responsable Inscripto', circulo: { member: false, license: '' }, phone: '+54 9 223 533-0921', email: 'sonrisas.consultorio@gmail.com', deliveryAddress: 'Av. Constitución 6210', preferredPayment: 'cuenta_corriente', creditLimitCents: 80_000_000 },
+  { key: 'C06', name: 'Dr. Esteban Ruiz', cuit: '20330049120', ivaCondition: 'Monotributo', circulo: { member: true, license: 'MP 5190' }, phone: '+54 9 223 455-9002', email: 'eruiz.dental@gmail.com', deliveryAddress: 'Gascón 2244', preferredPayment: 'transferencia', creditLimitCents: 20_000_000 },
+] as const;
+
+type Mov =
+  | { kind: 'saldo_inicial' | 'monto_pendiente'; cents: number; concept: string; daysAgo?: number }
+  | { kind: 'cobro'; cents: number; method: string; reference: string; daysAgo?: number }
+  | { kind: 'descuento' | 'acreditacion'; cents: number; concept: string; daysAgo?: number };
+
+// Uno sobre el tope (C02), uno con deuda vencida (C04), el resto con saldo o al día.
+const EXAMPLE_MOVEMENTS: Record<string, Mov[]> = {
+  C01: [
+    { kind: 'saldo_inicial', cents: 12_000_000, concept: 'Saldo inicial', daysAgo: 20 },
+    { kind: 'cobro', cents: 5_000_000, method: 'transferencia', reference: 'Op 88213', daysAgo: 6 },
+  ],
+  C02: [
+    { kind: 'saldo_inicial', cents: 140_000_000, concept: 'Saldo inicial', daysAgo: 25 },
+    { kind: 'monto_pendiente', cents: 24_000_000, concept: 'Flete y armado de consultorio', daysAgo: 3 },
+    { kind: 'cobro', cents: 10_000_000, method: 'cheque', reference: 'Cheque Galicia 4471', daysAgo: 1 },
+  ],
+  C04: [
+    { kind: 'monto_pendiente', cents: 9_500_000, concept: 'Saldo de pedido anterior', daysAgo: 45 },
+    { kind: 'acreditacion', cents: 2_000_000, concept: 'Devolución de producto fallado', daysAgo: 10 },
+  ],
+  C05: [
+    { kind: 'saldo_inicial', cents: 42_000_000, concept: 'Saldo inicial', daysAgo: 18 },
+    { kind: 'cobro', cents: 15_000_000, method: 'efectivo', reference: '', daysAgo: 4 },
+    { kind: 'descuento', cents: 1_200_000, concept: 'Bonificación por volumen', daysAgo: 2 },
+  ],
+};
+
+/** Carga los clientes de ejemplo y sus movimientos de cuenta corriente si todavía no hay. Idempotente. */
+export async function seedCustomers(conn: Connection, userId: Types.ObjectId | null = null) {
+  const Customer = conn.model('Customer');
+  if (await Customer.exists({ example: true })) return { created: false };
+  const { normalizePhone, normalizeSearch } = await import('@ned/shared');
+  const { nextNumber } = await import('../common/counters');
+  const { postLedger } = await import('../modules/customers/ledger');
+  const uid = userId ? String(userId) : null;
+
+  await withTransaction(conn, async (session) => {
+    for (const c of EXAMPLE_CUSTOMERS) {
+      const { key, ...data } = c;
+      const code = `C${String(await nextNumber(conn, 'customer', session)).padStart(4, '0')}`;
+      const phone = normalizePhone(data.phone)!;
+      const [doc] = await Customer.create(
+        [{ ...data, phone, code, searchText: normalizeSearch([data.name, code, data.cuit, phone.slice(1)].join(' ')), example: true, createdBy: userId }],
+        { session },
+      );
+      for (const m of EXAMPLE_MOVEMENTS[key] ?? []) {
+        const at = new Date(Date.now() - (m.daysAgo ?? 0) * 86_400_000);
+        const _id = new Types.ObjectId();
+        let entryId: Types.ObjectId;
+        if (m.kind === 'saldo_inicial' || m.kind === 'monto_pendiente') {
+          const inicial = m.kind === 'saldo_inicial';
+          const number = inicial ? '' : `NDI-${String(await nextNumber(conn, 'debit_note_internal', session)).padStart(4, '0')}`;
+          const r = await postLedger(conn, session, { customerId: doc!._id as Types.ObjectId, type: inicial ? 'ajuste' : 'nota_debito', debitCents: m.cents, refType: inicial ? null : 'charge', refId: inicial ? null : _id, refNumber: number, description: inicial ? `Saldo inicial al ${at.toLocaleDateString('es-AR')}` : `Monto pendiente · ${m.concept}`, userId: uid });
+          entryId = r.entry._id;
+          if (!inicial) await conn.model('Charge').create([{ _id, number, customerId: doc!._id, at, amountCents: m.cents, concept: m.concept, kind: 'monto_pendiente', userId, ledgerEntryId: entryId, example: true }], { session });
+        } else {
+          const cobro = m.kind === 'cobro';
+          const number = cobro ? `RC-${String(await nextNumber(conn, 'receipt', session)).padStart(5, '0')}` : `NCI-${String(await nextNumber(conn, 'credit_note_internal', session)).padStart(4, '0')}`;
+          const r = await postLedger(conn, session, {
+            customerId: doc!._id as Types.ObjectId,
+            type: cobro ? 'cobro' : m.kind === 'descuento' ? 'descuento' : 'nota_credito',
+            creditCents: m.cents,
+            refType: 'payment',
+            refId: _id,
+            refNumber: number,
+            description: cobro ? ['Cobro', m.method, m.reference].filter(Boolean).join(' · ') : `${m.kind === 'descuento' ? 'Descuento' : 'Acreditación'} · ${m.concept}`,
+            userId: uid,
+          });
+          entryId = r.entry._id;
+          await conn.model('Payment').create(
+            [{ _id, number, customerId: doc!._id, at, amountCents: m.cents, kind: m.kind, method: cobro ? m.method : null, reference: cobro ? m.reference : m.concept, origin: cobro ? 'pedidos' : 'ajuste', cashRegister: cobro, userId, ledgerEntryId: entryId, example: true }],
+            { session },
+          );
+        }
+        // Fecha de ejemplo en el pasado (solo el seed reescribe `at`).
+        await conn.model('LedgerEntry').updateOne({ _id: entryId }, { $set: { at, example: true } }, { session });
+      }
+    }
+  });
+  return { created: true };
+}

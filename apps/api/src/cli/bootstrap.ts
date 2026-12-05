@@ -3,6 +3,7 @@
 import { auditModel } from '../modules/audit/audit.service';
 import { ensureSettings } from '../modules/settings/settings.service';
 import type { SettingsData } from '../modules/settings/settings.model';
+import { ensureConsumidorFinal } from '../modules/customers/customers';
 import { connect, run } from './db';
 
 void run(async () => {
@@ -13,6 +14,8 @@ void run(async () => {
     await model.syncIndexes();
     console.log(`✓ índices de ${model.collection.collectionName}`);
   }
+  await ensureConsumidorFinal(conn);
+  console.log('✓ cliente de sistema Consumidor final');
   console.log('✓ configuración inicial lista');
   await conn.close();
 });

@@ -52,8 +52,8 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnMod
   onModuleInit() {
     this.watch('settings', this.settingsModel, () => this.settings.invalidate());
     this.watch('user', this.userModel, (id) => this.users.invalidate(id));
-    // Etapa 2: inventario.
-    for (const [entity, model] of [['product', 'Product'], ['distributor', 'Distributor'], ['stockMovement', 'StockMovement'], ['priceChange', 'PriceChange']] as const) {
+    // Etapa 2: inventario. Etapa 3: clientes y cuenta corriente.
+    for (const [entity, model] of [['product', 'Product'], ['distributor', 'Distributor'], ['stockMovement', 'StockMovement'], ['priceChange', 'PriceChange'], ['customer', 'Customer'], ['ledgerEntry', 'LedgerEntry'], ['payment', 'Payment'], ['charge', 'Charge']] as const) {
       this.watch(entity, this.conn.model(model) as Model<unknown>, () => undefined);
     }
   }
