@@ -92,3 +92,28 @@ Decisiones que no están en la especificación o que la interpretan. Cada una di
 
 ### Tests
 63. **E2E en el puerto 3100**: la API de E2E (base en memoria) ya no choca con la de `pnpm dev` (3000). La web de E2E apunta a ella con `API_URL`.
+
+## Etapa 3 — Clientes y cuenta corriente
+
+### Cuenta corriente
+64. **Una sola forma de escribir en el libro**: `postLedger` (como `applyStock`). Hace un `$inc` atómico del saldo cacheado del cliente y agrega el asiento con `balanceAfterCents` en la misma transacción. Si corresponde controlar el tope, el `$inc` va condicionado (`saldo + débito ≤ tope`): dos débitos simultáneos que juntos lo superan chocan en el mismo documento y solo pasa uno.
+65. **Cobros a cuenta**: en esta etapa no hay pedidos ni remitos donde imputarlos; `allocations` queda vacío y el cobro baja el saldo. La imputación (a mano o "deuda más antigua primero") llega en la Etapa 5.
+66. **"Nota de crédito" del criterio = nota de crédito interna** (descuento o acreditación, 6.9). Si además hace falta NC/ND electrónica en ARCA es `TODO(confirmar)` 15.4, para la Etapa 6.
+67. **Tipos**: cobro → `payment` `cobro` + asiento `cobro`; descuento → `payment` `descuento` + asiento `descuento`; acreditación → `payment` `acreditacion` + asiento `nota_credito`; monto pendiente → `charge` `monto_pendiente` + asiento `nota_debito`. Los créditos internos tienen `cashRegister: false`.
+68. **Numeración**: cobros `RC-00001` (contador `receipt`), notas internas `NCI-0001` y `NDI-0001` (contadores `credit_note_internal` y `debit_note_internal`), para no confundirlas con las electrónicas.
+69. **Tope**: el monto pendiente lo respeta con `credit.overLimitPolicy`: "autorizar" pide `credit.override` (queda `credit.override` en la auditoría); "bloquear" rechaza siempre. Tope $0 = cuenta corriente no habilitada. El tope de clientes nuevos es `credit.defaultLimitCents` (por defecto 0).
+70. **Quién cambia el tope**: solo `credit.override` (admin), auditado. Alta y edición de clientes con los permisos nuevos `customers.view` y `customers.edit` (admin y ventas). Bajar el tope por debajo del saldo está permitido: el cliente figura "supera el tope".
+71. **Vencidos desde el libro**: los créditos cancelan primero los débitos más viejos (FIFO); lo impago con más de plazo + días de gracia está vencido. Un asiento anulado y su contraasiento se descartan juntos. Plazo general (`credit.defaultTermDays`); por cliente es `TODO(confirmar)` 15.7. Se calcula en memoria para los clientes con saldo (alcanza para cientos).
+72. **Anulación** de cobros y ajustes: `POST /payments/:id/void` y `/account-adjustments/:id/void`, con `documents.void`, contraseña reciente y motivo. Marca el documento y agrega un asiento `ajuste` que lo compensa (`reversalOf`); el original queda en el libro.
+73. **Fecha del cobro**: la informada se guarda en el pago (`at`) y en el asiento (`docDate`); el libro se ordena por momento de registro, así el saldo acumulado nunca se reescribe. No se aceptan fechas futuras.
+74. **Idempotency-Key** en `POST /payments` y `/account-adjustments` (colección `idempotencyKeys`, 24 h, por usuario): la respuesta se guarda en la misma transacción; un pedido repetido devuelve la misma respuesta sin registrar otra vez. El frontend manda una clave por formulario.
+
+### Clientes
+75. **Consumidor final**: cliente de sistema `CF` que crea `bootstrap` (y la API al arrancar). No se lista, no se edita ni se borra, y rechaza movimientos de cuenta corriente.
+76. **Borrar**: solo sin movimientos en el libro (`IN_USE`); si tiene, se desactiva. Anonimización y exportación de los datos de un cliente (16.10) quedan para la Etapa 10.
+77. **Teléfono en E.164 sin librería**: sin código de país se asume +54; único cuando está cargado (`DUPLICATE`). **CUIT** con dígito verificador; no es único (puede haber sucursales), pero se avisa si se repite. Los CUIT de la demo no tienen verificador válido: el seed les corrige el último dígito.
+78. **Partes de la ficha que dependen de pedidos** (historial de consumo, Repetir, pedidos y presupuestos, remitos sin facturar) se suman en las Etapas 4 y 5.
+
+### Interfaz
+79. **Celular**: la lista de clientes y la ficha son pantallas separadas (`/clientes` y `/clientes/:id`); en escritorio, dos columnas. En las tarjetas del libro se ocultan "Debe" o "Haber" vacíos.
+80. **Cobranzas** muestra "Clientes con saldo" en lugar de los pendientes por pedido y medio hasta la Etapa 5. **Factura manual y ajustes** tiene solo el movimiento manual y su historial; facturar remitos y la factura manual llegan en las Etapas 5 y 6.
