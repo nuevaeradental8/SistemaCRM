@@ -1,8 +1,9 @@
 packages:
   - apps/*
   - packages/*
-onlyBuiltDependencies:
-  - argon2
-  - mongodb-memory-server
-  - esbuild
-  - '@swc/core'
+allowBuilds:
+  argon2: true
+  esbuild: true
+  mongodb-memory-server: true
+  '@swc/core': true
+  '@nestjs/core': false
