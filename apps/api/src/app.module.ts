@@ -1,0 +1,95 @@
+import { Controller, Get, Global, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { InjectConnection, MongooseModule } from '@nestjs/mongoose';
+import type { Connection } from 'mongoose';
+import { LoggerModule } from 'nestjs-pino';
+import { Public } from './common/auth-context';
+import { config, isProd } from './common/config';
+import { ErrorFilter } from './common/errors';
+import { RejectUnsafeKeys } from './common/validation';
+import { AuditController } from './modules/audit/audit.controller';
+import { AuditService } from './modules/audit/audit.service';
+import { AuthController } from './modules/auth/auth.controller';
+import { AuthGuard } from './modules/auth/auth.guard';
+import { AuthService } from './modules/auth/auth.service';
+import { MeController } from './modules/auth/me.controller';
+import { UsersController } from './modules/auth/users.controller';
+import { UsersService } from './modules/auth/users.service';
+import { FilesModule } from './modules/files/files.service';
+import { MailModule } from './modules/mail/mail.service';
+import { RealtimeGateway } from './modules/realtime/realtime.gateway';
+import { SettingsController } from './modules/settings/settings.controller';
+import { settingsSchema } from './modules/settings/settings.model';
+import { SettingsService } from './modules/settings/settings.service';
+import { MODELS } from './modules/users/models';
+
+/** Modelos compartidos entre módulos. */
+@Global()
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      ...Object.entries(MODELS).map(([name, schema]) => ({ name, schema })),
+      { name: 'Settings', schema: settingsSchema },
+    ]),
+  ],
+  providers: [AuditService],
+  exports: [MongooseModule, AuditService],
+})
+class DbModule {}
+
+@Controller('health')
+class HealthController {
+  constructor(@InjectConnection() private readonly conn: Connection) {}
+
+  @Public()
+  @Get()
+  async health() {
+    await this.conn.db!.admin().ping();
+    return { ok: true, db: 'ok' };
+  }
+}
+
+@Module({
+  imports: [
+    LoggerModule.forRoot({
+      pinoHttp: {
+        level: process.env.NODE_ENV === 'test' ? 'silent' : 'info',
+        genReqId: (req) => (req.headers['x-request-id'] as string) ?? crypto.randomUUID(),
+        // 16.9: nunca contraseñas, tokens, cookies ni secretos en los logs.
+        redact: {
+          paths: [
+            'req.headers.authorization',
+            'req.headers.cookie',
+            'res.headers["set-cookie"]',
+            '*.password',
+            '*.currentPassword',
+            '*.newPassword',
+            '*.pin',
+            '*.token',
+            '*.accessToken',
+          ],
+          censor: '[oculto]',
+        },
+        autoLogging: { ignore: (req) => req.url === '/api/v1/health' },
+      },
+    }),
+    MongooseModule.forRootAsync({ useFactory: () => ({ uri: config().MONGODB_URI, autoIndex: !isProd() }) }),
+    DbModule,
+    MailModule,
+    FilesModule,
+  ],
+  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController],
+  providers: [
+    AuthService,
+    UsersService,
+    SettingsService,
+    RealtimeGateway,
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_FILTER, useClass: ErrorFilter },
+  ],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(RejectUnsafeKeys).forRoutes('*');
+  }
+}

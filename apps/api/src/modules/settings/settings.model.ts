@@ -1,0 +1,99 @@
+import type { NotificationEvent, SettingsSection } from '@ned/shared';
+import { Schema } from 'mongoose';
+
+// 5.2 — documento único. Cada etapa suma sus secciones (Inventario en la 2, Ventas en la 3, etc.).
+// Las secciones se validan con los esquemas zod de @ned/shared al escribir; acá se guardan como objetos.
+
+export interface Device {
+  id: string;
+  name: string;
+  tokenHash: string;
+  registeredAt: Date;
+  registeredBy: string;
+}
+
+const rule = (event: NotificationEvent, inApp: string[], email: string[]) => ({ event, inApp, email });
+
+export const DEFAULT_SETTINGS = {
+  business: {
+    name: 'Nueva Era Dental',
+    legalName: '', // TODO(confirmar) 15.1
+    cuit: '', // TODO(confirmar) 15.1
+    ivaCondition: 'Responsable Inscripto',
+    iibb: '', // TODO(confirmar) 15.1
+    activityStart: '', // TODO(confirmar) 15.1
+    address: '', // TODO(confirmar) 15.1
+    phone: '',
+    email: '',
+  },
+  bank: { alias: '', cbu: '', bankName: '', holder: '' },
+  documents: {
+    remitoFooter: '',
+    invoiceFooter: '',
+    quoteFooter: '',
+    remitoCopies: ['ORIGINAL · CLIENTE', 'DUPLICADO · CONSTANCIA DE ENTREGA'],
+    showCcBox: true,
+  },
+  quotes: { defaultValidityDays: 7, footerText: '' },
+  remito: { pointOfSale: 3 /* TODO(confirmar) 15.1 */, mode: 'interno' /* TODO(confirmar) 15.2 */, cai: '', caiExpiry: '' },
+  notifications: {
+    rules: [
+      rule('order.whatsapp_new', ['admin', 'ventas'], []),
+      rule('order.over_limit', ['admin', 'ventas'], ['admin']),
+      rule('payment.transfer_to_confirm', ['admin', 'ventas'], []),
+      rule('stock.below_min', ['admin', 'deposito'], []),
+      rule('arca.cae_error', ['admin', 'ventas'], ['admin']),
+      rule('arca.cert_expiring', ['admin'], ['admin']),
+      rule('backup.failed', ['admin'], ['admin']),
+      rule('ai.key_error', ['admin'], ['admin']),
+      rule('security.account_locked', ['admin'], ['admin']),
+    ],
+  },
+  security: { idleLogoutHours: 8, screenLockMinutes: 10 },
+} satisfies Record<SettingsSection, unknown>;
+
+/** Valores que el admin tiene que revisar: la pantalla los marca "a confirmar" hasta que se guarde su sección. */
+export const DEFAULT_TO_CONFIRM = [
+  'business.legalName',
+  'business.cuit',
+  'business.iibb',
+  'business.activityStart',
+  'business.address',
+  'remito.pointOfSale',
+  'remito.mode',
+];
+
+export type SettingsData = typeof DEFAULT_SETTINGS & {
+  _id: 'main';
+  version: number;
+  toConfirm: string[];
+  logoFileId: string | null;
+  devices: Device[];
+  updatedAt?: Date;
+  updatedBy?: string | null;
+};
+
+const sections = Object.fromEntries(
+  Object.keys(DEFAULT_SETTINGS).map((k) => [k, { type: Schema.Types.Mixed, required: true }]),
+);
+
+export const settingsSchema = new Schema(
+  {
+    _id: { type: String, default: 'main' },
+    version: { type: Number, default: 0 },
+    toConfirm: { type: [String], default: [] },
+    logoFileId: { type: String, default: null },
+    devices: {
+      type: [
+        new Schema(
+          { id: String, name: String, tokenHash: String, registeredAt: Date, registeredBy: String },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    updatedBy: { type: String, default: null },
+    ...sections,
+  },
+  { versionKey: false, minimize: false, timestamps: { createdAt: false, updatedAt: true } },
+);
