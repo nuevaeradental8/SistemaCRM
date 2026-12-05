@@ -66,6 +66,7 @@ export const SECTIONS: Section[] = [
 export const SETTINGS_TABS: Tab[] = [
   { to: '/configuracion/negocio', label: 'Negocio y comprobantes' },
   { to: '/configuracion/usuarios', label: 'Usuarios y puestos' },
+  { to: '/configuracion/inventario', label: 'Inventario' },
   { to: '/configuracion/avisos', label: 'Avisos' },
   { to: '/configuracion/auditoria', label: 'Auditoría' },
 ];

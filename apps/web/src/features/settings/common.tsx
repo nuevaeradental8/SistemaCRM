@@ -16,11 +16,12 @@ export interface Settings {
   remito: { pointOfSale: number; mode: 'interno' | 'cai'; cai?: string; caiExpiry?: string };
   notifications: { rules: { event: string; inApp: string[]; email: string[] }[] };
   security: { idleLogoutHours: number; screenLockMinutes: number };
+  inventory: { defaultMinPerVariant: number; replenishmentFactor: number; strictStock: boolean; barcodeScanner: { suffix: 'Enter' | 'Tab'; minLength: number } };
   counters: Record<'quote' | 'return' | 'po' | 'remito', number>;
   devices: { id: string; name: string; registeredAt: string; registeredBy: string }[];
 }
 
-export type SectionKey = 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'notifications' | 'security';
+export type SectionKey = 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'notifications' | 'security';
 
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<UserRow[]>('/users') });

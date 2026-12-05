@@ -74,6 +74,16 @@ const ANY_AUTHENTICATED = [
   'delete /api/v1/me/sessions/:sid',
   'put /api/v1/me/pin',
   'get /api/v1/settings/public',
+  // Etapa 2: consulta de inventario para todos los roles (7.6). Escribir pide permisos.
+  'get /api/v1/products',
+  'get /api/v1/products/:id',
+  'get /api/v1/products/by-barcode/:code',
+  'get /api/v1/price-lookup',
+  'get /api/v1/stock-movements',
+  'get /api/v1/price-changes',
+  'get /api/v1/distributors',
+  'get /api/v1/distributors/:id',
+  'get /api/v1/catalog-lists',
 ];
 const key = (r: Route) => `${r.method} ${r.path}`;
 

@@ -15,6 +15,12 @@ export interface Device {
 const rule = (event: NotificationEvent, inApp: string[], email: string[]) => ({ event, inApp, email });
 
 export const DEFAULT_SETTINGS = {
+  inventory: {
+    defaultMinPerVariant: 0,
+    replenishmentFactor: 1.5,
+    strictStock: true,
+    barcodeScanner: { suffix: 'Enter', minLength: 6 },
+  },
   business: {
     name: 'Nueva Era Dental',
     legalName: '', // TODO(confirmar) 15.1
@@ -63,12 +69,20 @@ export const DEFAULT_TO_CONFIRM = [
   'remito.mode',
 ];
 
+/** Listas de catálogo (7.11 Inventario). Se editan con /catalog-lists para poder renombrar y fusionar. */
+export const DEFAULT_CATALOG_LISTS = {
+  categories: ['anestesia', 'descartables', 'endodoncia', 'impresión', 'restauración', 'rotatorios'],
+  brands: [] as string[],
+  units: ['unidad', 'caja', 'frasco', 'jeringa', 'kit', 'bolsa', 'blister'],
+};
+
 export type SettingsData = typeof DEFAULT_SETTINGS & {
   _id: 'main';
   version: number;
   toConfirm: string[];
   logoFileId: string | null;
   devices: Device[];
+  catalogLists: typeof DEFAULT_CATALOG_LISTS;
   updatedAt?: Date;
   updatedBy?: string | null;
 };
@@ -93,6 +107,7 @@ export const settingsSchema = new Schema(
       default: [],
     },
     updatedBy: { type: String, default: null },
+    catalogLists: { type: Schema.Types.Mixed },
     ...sections,
   },
   { versionKey: false, minimize: false, timestamps: { createdAt: false, updatedAt: true } },

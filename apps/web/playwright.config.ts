@@ -17,13 +17,15 @@ export default defineConfig({
   webServer: [
     {
       command: 'pnpm --filter @ned/api e2e:server',
-      url: 'http://localhost:3000/api/v1/health',
+      url: 'http://localhost:3100/api/v1/health',
       reuseExistingServer: !process.env.CI,
       timeout: 180_000,
-      env: { APP_URL: 'http://localhost:4173' },
+      // Puerto propio: no choca con la API de `pnpm dev` (3000), que tiene otra base y otras contraseñas.
+      env: { APP_URL: 'http://localhost:4173', PORT: '3100' },
     },
     {
       command: 'pnpm build && pnpm preview --port 4173 --strictPort',
+      env: { API_URL: 'http://localhost:3100' },
       url: 'http://localhost:4173',
       reuseExistingServer: !process.env.CI,
       timeout: 180_000,

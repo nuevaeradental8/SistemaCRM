@@ -15,8 +15,12 @@ export const useSync = () => useContext(Ctx);
 
 /** Qué queries invalida cada entidad que cambia en el servidor (sección 11). */
 const QUERIES_BY_ENTITY: Record<string, string[][]> = {
-  settings: [['settings'], ['settings-public'], ['settings-history'], ['devices']],
+  settings: [['settings'], ['settings-public'], ['settings-history'], ['devices'], ['catalog-lists']],
   user: [['users']],
+  product: [['products'], ['price-lookup'], ['distributors'], ['catalog-lists']],
+  distributor: [['distributors'], ['products']],
+  stockMovement: [['stockMovement']],
+  priceChange: [['priceChange']],
 };
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
