@@ -30,7 +30,6 @@ export function CollectionsPage() {
     <>
       <SectionHeader
         title="Facturación y cobros"
-        sub="Lo que deben los clientes y los cobros recibidos. Cada cobro queda con su recibo y baja el saldo de la cuenta corriente."
         tabs={TABS}
         actions={
           can('payments.register') && (
@@ -203,7 +202,7 @@ export function AdjustmentsPage() {
   const [voiding, setVoiding] = useState<VoidTarget | null>(null);
   return (
     <>
-      <SectionHeader title="Facturación y cobros" sub="Montos pendientes, descuentos y acreditaciones en la cuenta corriente." tabs={TABS} />
+      <SectionHeader title="Facturación y cobros" tabs={TABS} />
       <div className="grid2">
         <section className="panel">
           <div className="panel-h">

@@ -35,7 +35,6 @@ export function CustomersPage() {
     <>
       <SectionHeader
         title="Clientes"
-        sub="Ficha de cada odontólogo o clínica, cuenta corriente con tope de venta y movimientos."
         actions={
           can('customers.edit') && (
             <button className="btn pri desk" onClick={openNew} data-write>

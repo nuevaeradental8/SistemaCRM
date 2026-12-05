@@ -11,7 +11,7 @@ export function NotificationsPage() {
   const { data } = useSettings();
   return (
     <>
-      <SectionHeader title="Configuración" sub="Quién recibe cada aviso, en la app y por email." tabs={SETTINGS_TABS} />
+      <SectionHeader title="Configuración" tabs={SETTINGS_TABS} />
       <SettingsNotice />
       {data && (
         <div className="stack">

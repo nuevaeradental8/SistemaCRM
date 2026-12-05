@@ -24,7 +24,6 @@ export function UsersPage() {
     <>
       <SectionHeader
         title="Configuración"
-        sub="Solo administración. Lo marcado con 🔒 pide reconfirmar la contraseña."
         tabs={SETTINGS_TABS}
         actions={
           <button className="btn pri desk" onClick={openInvite} data-write>

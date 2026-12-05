@@ -52,7 +52,7 @@ export function AuditPage() {
   const name = (id: string | null) => (id ? (users.data?.find((u) => u.id === id)?.name ?? 'Usuario') : 'Sistema');
   return (
     <>
-      <SectionHeader title="Configuración" sub="Quién hizo qué y cuándo. Solo lectura." tabs={SETTINGS_TABS} />
+      <SectionHeader title="Configuración" tabs={SETTINGS_TABS} />
       <div className="panel">
         <div className="panel-b formgrid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
           <Field label="Usuario">

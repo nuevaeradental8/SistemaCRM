@@ -13,7 +13,7 @@ export function InventoryPage() {
   const { data } = useSettings();
   return (
     <>
-      <SectionHeader title="Configuración" sub="Listas del catálogo, mínimos, stock estricto y lector de códigos." tabs={SETTINGS_TABS} />
+      <SectionHeader title="Configuración" tabs={SETTINGS_TABS} />
       <SettingsNotice />
       <div className="stack">
         {(['categories', 'brands', 'units'] as const).map((list) => (

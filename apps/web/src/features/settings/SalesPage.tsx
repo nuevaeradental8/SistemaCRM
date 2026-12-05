@@ -12,7 +12,7 @@ export function SalesPage() {
   const { data } = useSettings();
   return (
     <>
-      <SectionHeader title="Configuración" sub="Medios de pago, cuenta corriente, descuentos e IVA por defecto." tabs={SETTINGS_TABS} />
+      <SectionHeader title="Configuración" tabs={SETTINGS_TABS} />
       <SettingsNotice />
       {data && (
         <div className="stack">
