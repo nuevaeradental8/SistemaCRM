@@ -16,6 +16,8 @@
     "@fontsource/jetbrains-mono": "^5.1.1",
     "@ned/shared": "workspace:*",
     "@tanstack/react-query": "^5.62.0",
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router": "^7.1.0",

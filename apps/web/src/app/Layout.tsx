@@ -9,6 +9,7 @@ import { applyAppearance, useAuth } from './auth';
 import { LockScreen, useInactivity } from './guards';
 import { can, SECTIONS, sectionFor, SETTINGS_TABS, type Tab } from './nav';
 import { useSync } from './realtime';
+import { usePriceLookup } from '../features/price-lookup/PriceLookup';
 
 // ---------- Botón flotante (acción principal de cada pantalla en celular, 12.4.3) ----------
 
@@ -65,6 +66,7 @@ export function Layout() {
   const [fab, setFab] = useState<Fab | null>(null);
   const [more, setMore] = useState(false);
   const [userDialog, setUserDialog] = useState(false);
+  const lookup = usePriceLookup();
   useInactivity();
   useEffect(() => setMore(false), [pathname]);
 
@@ -104,7 +106,7 @@ export function Layout() {
                 <small>{ROLE_LABELS[me.role]}</small>
               </span>
             </button>
-            <button className="btn" disabled title="Se habilita con Inventario (Etapa 2)">
+            <button className="btn" onClick={lookup}>
               Consultar precio <span className="kbd">F2</span>
             </button>
           </div>
@@ -132,7 +134,7 @@ export function Layout() {
             <b>{section.label}</b>
           </div>
           <div className="mh-r">
-            <button className="iconbtn" disabled aria-label="Consultar precio (Etapa 2)">
+            <button className="iconbtn" onClick={lookup} aria-label="Consultar precio">
               <Icon name="lupa" />
             </button>
             <button className="av" onClick={() => setUserDialog(true)} aria-label={`Usuario: ${me.name}`}>

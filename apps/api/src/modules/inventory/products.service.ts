@@ -164,20 +164,35 @@ export class ProductsService {
     return { product: p, variantId: String(hit.variantId) };
   }
 
-  movementsList(f: { productId?: string; variantId?: string; limit?: number }) {
+  /** Nombres de usuario para los historiales (ventas y depósito no pueden leer /users). */
+  private async withUserNames<T extends { userId?: unknown }>(rows: T[]): Promise<(T & { userName: string | null })[]> {
+    const ids = [...new Set(rows.map((r) => r.userId).filter(Boolean).map(String))];
+    const users = ids.length ? await this.conn.model('User').find({ _id: op({ $in: ids }) }, { name: 1 }).lean<{ _id: Types.ObjectId; name: string }[]>() : [];
+    const names = new Map(users.map((u) => [String(u._id), u.name]));
+    return rows.map((r) => ({ ...r, userName: r.userId ? (names.get(String(r.userId)) ?? null) : null }));
+  }
+
+  async movementsList(f: { productId?: string; variantId?: string; limit?: number }) {
     const q: Record<string, unknown> = {};
     if (f.productId) q.productId = new Types.ObjectId(f.productId);
     if (f.variantId) q.variantId = new Types.ObjectId(f.variantId);
-    return this.movements.find(q).sort({ at: -1 }).limit(Math.min(f.limit ?? 50, 200)).lean();
+    const rows = await this.movements.find(q).sort({ at: -1 }).limit(Math.min(f.limit ?? 50, 200)).lean<{ userId?: unknown; productId: Types.ObjectId }[]>();
+    const names = new Map((await this.products.find({ _id: op({ $in: [...new Set(rows.map((r) => String(r.productId)))] }) }, { name: 1 }).lean()).map((p) => [String(p._id), p.name]));
+    return (await this.withUserNames(rows)).map((r) => ({ ...r, productName: names.get(String(r.productId)) ?? '' }));
   }
 
-  priceChangesList(f: { productId?: string; limit?: number }) {
-    const q = f.productId ? { 'items.productId': new Types.ObjectId(f.productId) } : {};
-    return this.priceChanges
-      .find(q, f.productId ? { scope: 1, at: 1, userId: 1, description: 1, rule: 1, items: op({ $elemMatch: { productId: new Types.ObjectId(f.productId) } }) } : { items: { $slice: 5 } })
+  async priceChangesList(f: { productId?: string; limit?: number }) {
+    const pid = f.productId ? new Types.ObjectId(f.productId) : null;
+    const rows = await this.priceChanges
+      .find(pid ? { 'items.productId': pid } : {})
       .sort({ at: -1 })
       .limit(Math.min(f.limit ?? 30, 100))
-      .lean();
+      .lean<{ userId?: unknown; items: { productId?: Types.ObjectId }[] }[]>();
+    const trimmed = rows.map((r) => {
+      const items = pid ? r.items.filter((i) => i.productId && pid.equals(i.productId)) : r.items;
+      return { ...r, count: r.items.length, items: items.slice(0, 5) };
+    });
+    return this.withUserNames(trimmed);
   }
 
   // ---------- Escrituras ----------

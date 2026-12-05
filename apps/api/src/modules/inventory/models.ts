@@ -141,7 +141,7 @@ export const stockMovementSchema = new Schema(
     userId: { type: Schema.Types.ObjectId, default: null },
     at: { type: Date, required: true, default: () => new Date() },
   },
-  { versionKey: false },
+  { versionKey: false, collection: 'stockMovements' },
 );
 stockMovementSchema.index({ productId: 1, at: -1 });
 stockMovementSchema.index({ at: -1 });
@@ -162,7 +162,7 @@ export const priceChangeSchema = new Schema(
       ),
     ],
   },
-  { versionKey: false, minimize: false },
+  { versionKey: false, minimize: false, collection: 'priceChanges' },
 );
 priceChangeSchema.index({ at: -1 });
 priceChangeSchema.index({ 'items.productId': 1, at: -1 });

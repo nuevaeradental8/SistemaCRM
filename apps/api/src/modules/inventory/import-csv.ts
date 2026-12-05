@@ -28,7 +28,7 @@ export function decodeCsv(buf: Buffer): string {
   } catch {
     text = new TextDecoder('latin1').decode(buf);
   }
-  return text.replace(/^﻿/, '');
+  return text.replace(/^\uFEFF/, '');
 }
 
 /** CSV con comillas, separador `,` o `;` (se detecta en el encabezado). */

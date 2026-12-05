@@ -55,3 +55,40 @@ Decisiones que no están en la especificación o que la interpretan. Cada una di
 ### Dependencias
 37. **Override `ws >= 8.23`** (GHSA-37g9-w4hg-h9qr) hasta que `socket.io-client` lo actualice.
 38. **API en desarrollo con `@swc-node/register`** (sin paso de build). El build de producción y la imagen Docker se resuelven en la Etapa 9/10.
+
+## Etapa 2 — Inventario
+
+### Acordadas con el cliente / responsable
+39. **CSV del distribuidor: `precio` es el precio de lista de venta sin IVA** (como la demo). La columna opcional `costo` actualiza `lastCostCents`.
+40. **"Actualizar precio y stock": la `cantidad` del CSV pasa a ser el stock**, siempre como ajuste con movimiento (`adjustment`, `refType: import`), nunca pisando el valor directo. En productos nuevos es el stock inicial.
+41. **Formato fijo del CSV** (`sku, nombre, marca, categoria, precio, variante, cantidad` + `costo`, `codigo_barras` opcionales), tolerante: `,` o `;`, UTF-8 o Latin-1, decimales con coma, encabezados sin importar tildes ni mayúsculas. `TODO(confirmar)` el formato real de cada distribuidor (15.13).
+42. **Redondeo del cambio masivo sobre el precio sin IVA** (el que se guarda). Opciones $1, $10, $100 y $500; "$1" redondea a pesos enteros.
+43. **Ajuste manual de stock** incluido en esta etapa: por variante, "conteo físico" (deja el stock en ese valor) o "sumar/restar", con motivo obligatorio. Permiso `stock.adjust`.
+
+### Datos e inventario
+44. **Una sola función mueve stock** (`apps/api/src/modules/inventory/stock.ts → applyStock`): `$inc` condicionado con `$elemMatch` (nunca queda negativo) + movimiento con `balanceAfter`, dentro de la transacción que recibe. La van a usar pedidos, mostrador, ingresos y devoluciones.
+45. **Unicidad de códigos de barras con una colección aparte** (`barcodes`, `_id` = código). Un índice único multikey sobre `variants.barcode` choca con las variantes sin código (todas indexan `null`). Se reserva y libera en la misma transacción que el producto.
+46. **Búsqueda con un campo normalizado `searchText`** (minúsculas, sin tildes: SKU + nombre + marca + variantes) y "contiene" con la entrada escapada. El índice de texto de Mongo no encuentra palabras a medias.
+47. **Estado de stock**: "sin stock" si alguna variante está en 0, "bajo mínimo" si alguna está debajo de su mínimo, "con alerta" = cualquiera de los dos. Con los datos de la demo, los 8 productos tienen alguna variante con alerta.
+48. **Concurrencia en productos**: campo `version` manual (no `__v`). Los cambios de datos y de precio lo exigen y lo suben; el stock no lo toca, para que una venta no invalide a quien está editando el producto.
+49. **No se borran productos** (se desactivan). Una variante se puede quitar solo si nunca tuvo movimientos y su stock es 0.
+50. **Categorías, marcas y unidades se guardan como texto** en el producto y en `settings.catalogLists` (fuera de la sección `inventory` para que guardar esa sección no pise las listas). Un valor nuevo al dar de alta o importar se suma solo a la lista. Renombrar o fusionar actualiza los productos en la misma transacción; no se quita un valor en uso.
+51. **Nombres de colecciones** explícitos como en la especificación (`stockMovements`, `priceChanges`, `passwordResets`); Mongoose las pasaba a minúscula.
+52. **`ensureSettings` agrega las secciones nuevas** de cada etapa a una base existente, sin tocar las que ya están.
+
+### Permisos
+53. **Lectura de inventario para todos los roles** (productos, consulta de precio, historiales, distribuidores, listas): 7.6 pide consultar precio y stock desde cualquier pantalla.
+54. **Alta de producto con `products.edit`** (admin y depósito), aunque fija el precio inicial. Cambiar el precio después pide `prices.edit` (solo admin), y queda en el historial.
+55. **Distribuidores editables con `purchasing.manage`** (admin y depósito).
+56. **Reconfirmar contraseña** al aplicar el cambio masivo (16.2) y, por analogía, al aplicar una importación de catálogo. La vista previa no lo pide.
+57. **Historiales con nombres**: movimientos y cambios de precio devuelven el nombre del usuario y del producto, porque ventas y depósito no pueden leer `/users`.
+
+### Interfaz
+58. **Fotos**: el navegador las achica y convierte a WebP (800 px y miniatura de 160 px; JPEG si no hay WebP). El servidor valida el tipo real y sirve con URL firmada.
+59. **Lectura con cámara**: `BarcodeDetector` donde exista y `@zxing/browser` como alternativa, cargado solo cuando se usa.
+60. **Celular**: los filtros se abren en una hoja con "Ver N productos". Las acciones secundarias del encabezado (por ejemplo "Cargar catálogo") siguen visibles; la principal va en el botón flotante.
+61. **Paginación de 50** productos por página.
+62. **Correcciones de componentes comunes** encontradas en esta etapa: los modales re-ejecutaban el foco inicial en cada render del padre (saltaba el foco y el scroll mientras se completaba un formulario), y el overlay no limitaba el alto del modal (en celular no se podía scrollear un formulario largo).
+
+### Tests
+63. **E2E en el puerto 3100**: la API de E2E (base en memoria) ya no choca con la de `pnpm dev` (3000). La web de E2E apunta a ella con `API_URL`.
