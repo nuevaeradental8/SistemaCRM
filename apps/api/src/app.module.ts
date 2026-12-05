@@ -22,13 +22,19 @@ import { SettingsController } from './modules/settings/settings.controller';
 import { settingsSchema } from './modules/settings/settings.model';
 import { SettingsService } from './modules/settings/settings.service';
 import { MODELS } from './modules/users/models';
+import { CatalogController, CatalogService } from './modules/inventory/catalog';
+import { DistributorsController, DistributorsService } from './modules/inventory/distributors';
+import { ImportCsvService } from './modules/inventory/import-csv';
+import { INVENTORY_MODELS } from './modules/inventory/models';
+import { ProductsController } from './modules/inventory/products.controller';
+import { ProductsService } from './modules/inventory/products.service';
 
 /** Modelos compartidos entre módulos. */
 @Global()
 @Module({
   imports: [
     MongooseModule.forFeature([
-      ...Object.entries(MODELS).map(([name, schema]) => ({ name, schema })),
+      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS }).map(([name, schema]) => ({ name, schema })),
       { name: 'Settings', schema: settingsSchema },
     ]),
   ],
@@ -78,11 +84,15 @@ class HealthController {
     MailModule,
     FilesModule,
   ],
-  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController],
+  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController],
   providers: [
     AuthService,
     UsersService,
     SettingsService,
+    ProductsService,
+    DistributorsService,
+    CatalogService,
+    ImportCsvService,
     RealtimeGateway,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },

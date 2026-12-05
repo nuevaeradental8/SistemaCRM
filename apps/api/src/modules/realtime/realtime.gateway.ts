@@ -1,7 +1,7 @@
 import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { OnGatewayConnection, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
-import type { Model, mongo } from 'mongoose';
+import type { Connection, Model, mongo } from 'mongoose';
 import type { Server, Socket } from 'socket.io';
 import { AuthService } from '../auth/auth.service';
 import { UsersService } from '../auth/users.service';
@@ -16,7 +16,8 @@ export interface EntityChanged {
 
 /**
  * Sección 11: change streams de Mongo → Socket.IO → invalidación de queries en el cliente.
- * Etapa 1: `settings` y `users`. La Etapa 9 suma el resto de las colecciones, salas por permiso y presencia.
+ * Etapa 1: `settings` y `users`. Etapa 2: productos, distribuidores, movimientos y cambios de precio.
+ * La Etapa 9 suma el resto de las colecciones, salas por permiso y presencia.
  */
 @WebSocketGateway({ cors: false })
 export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
@@ -31,6 +32,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnMod
     private readonly users: UsersService,
     @InjectModel('Settings') private readonly settingsModel: Model<unknown>,
     @InjectModel('User') private readonly userModel: Model<UserDoc>,
+    @InjectConnection() private readonly conn: Connection,
   ) {}
 
   /** Websocket autenticado con el access token en el handshake (16.5). */
@@ -50,6 +52,10 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnMod
   onModuleInit() {
     this.watch('settings', this.settingsModel, () => this.settings.invalidate());
     this.watch('user', this.userModel, (id) => this.users.invalidate(id));
+    // Etapa 2: inventario.
+    for (const [entity, model] of [['product', 'Product'], ['distributor', 'Distributor'], ['stockMovement', 'StockMovement'], ['priceChange', 'PriceChange']] as const) {
+      this.watch(entity, this.conn.model(model) as Model<unknown>, () => undefined);
+    }
   }
 
   async onModuleDestroy() {

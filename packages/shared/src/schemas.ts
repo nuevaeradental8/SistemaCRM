@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { inventorySettingsSchema } from './inventory';
 import { HUMAN_ROLES } from './permissions';
 
 // Todos los objetos son .strict(): rechazan campos no declarados (equivale a whitelist + forbidNonWhitelisted).
@@ -140,6 +141,7 @@ export const securitySchema = z
   .strict();
 
 export const SETTINGS_SECTIONS = {
+  inventory: inventorySettingsSchema,
   business: businessSchema,
   bank: bankSchema,
   documents: documentsSchema,

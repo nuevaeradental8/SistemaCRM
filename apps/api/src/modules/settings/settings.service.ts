@@ -10,7 +10,8 @@ import { withTransaction } from '../../common/transaction';
 import { Zod } from '../../common/validation';
 import type { ZodType } from 'zod';
 import { AuditService, type Actor } from '../audit/audit.service';
-import { DEFAULT_SETTINGS, DEFAULT_TO_CONFIRM, type Device, type SettingsData } from './settings.model';
+import { DEFAULT_CATALOG_LISTS, DEFAULT_SETTINGS, DEFAULT_TO_CONFIRM, type Device, type SettingsData } from './settings.model';
+import { op } from '../../common/db';
 
 export type CounterKey = (typeof ADVANCEABLE_COUNTERS)[number];
 
@@ -185,9 +186,22 @@ export class SettingsService implements OnModuleInit {
 export async function ensureSettings(model: Model<SettingsData>) {
   await model.updateOne(
     { _id: 'main' },
-    { $setOnInsert: { ...DEFAULT_SETTINGS, toConfirm: DEFAULT_TO_CONFIRM, version: 0, devices: [], logoFileId: null } },
+    {
+      $setOnInsert: {
+        ...DEFAULT_SETTINGS,
+        catalogLists: DEFAULT_CATALOG_LISTS,
+        toConfirm: DEFAULT_TO_CONFIRM,
+        version: 0,
+        devices: [],
+        logoFileId: null,
+      },
+    },
     { upsert: true },
   );
+  // Las secciones que suma cada etapa se agregan con su valor por defecto en bases ya existentes.
+  for (const [key, value] of Object.entries({ ...DEFAULT_SETTINGS, catalogLists: DEFAULT_CATALOG_LISTS })) {
+    await model.updateOne({ _id: 'main', [key]: op({ $exists: false }) }, { $set: { [key]: value } });
+  }
 }
 
 /** Saca cualquier campo cifrado o hasheado antes de mandarlo al frontend (10.6.2). */
