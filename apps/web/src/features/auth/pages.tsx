@@ -6,7 +6,7 @@ import { errorText, Field } from '../../components/ui';
 import { api } from '../../lib/api';
 import { PinSwitch } from './PinSwitch';
 
-function AuthCard({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
+function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="auth-page">
       <div className="auth-card">
@@ -19,7 +19,6 @@ function AuthCard({ title, sub, children }: { title: string; sub?: string; child
         </div>
         <div>
           <h1 style={{ fontSize: 24 }}>{title}</h1>
-          {sub && <p className="sub">{sub}</p>}
         </div>
         {children}
       </div>
@@ -53,7 +52,7 @@ export function LoginPage() {
   };
 
   return (
-    <AuthCard title="Entrar" sub="Cada persona entra con su usuario.">
+    <AuthCard title="Entrar">
       {pin ? (
         <PinSwitch onCancel={() => setPin(false)} />
       ) : (
@@ -99,7 +98,7 @@ export function ForgotPage() {
     }
   };
   return (
-    <AuthCard title="Olvidé mi contraseña" sub="Te mandamos un enlace para elegir una nueva. Vence en 30 minutos.">
+    <AuthCard title="Olvidé mi contraseña">
       {sent ? (
         <div className="panel panel-b">
           <p>Si el email está registrado, en unos minutos te llega el enlace. Revisá también la carpeta de spam.</p>
@@ -172,7 +171,7 @@ export function ResetPage() {
   const [done, setDone] = useState(false);
   if (!token) return <Navigate to="/olvide" replace />;
   return (
-    <AuthCard title="Elegí una contraseña nueva" sub="Al guardarla se cierran tus sesiones abiertas en otros equipos.">
+    <AuthCard title="Elegí una contraseña nueva">
       {done ? (
         <div className="panel panel-b">
           <p>Listo, ya podés entrar con tu contraseña nueva.</p>
@@ -200,7 +199,7 @@ export function InvitationPage() {
   const [token] = useState(tokenFromHash);
   if (!token) return <Navigate to="/login" replace />;
   return (
-    <AuthCard title="Te damos la bienvenida" sub="Elegí tu contraseña para empezar. El enlace sirve una sola vez.">
+    <AuthCard title="Te damos la bienvenida">
       <NewPasswordForm
         withName
         submitLabel="Crear mi usuario y entrar"
