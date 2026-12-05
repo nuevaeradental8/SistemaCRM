@@ -135,8 +135,10 @@ input[aria-invalid='true'] { border-color: var(--bad); }
 .formgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .formgrid .full { grid-column: 1 / -1; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.seg button { border: 0; background: var(--surface); padding: 6px 12px; font-weight: 600; cursor: pointer; border-right: 1px solid var(--line); }
+.seg button { white-space: nowrap; border: 0; background: var(--surface); padding: 6px 12px; font-weight: 600; cursor: pointer; border-right: 1px solid var(--line); }
 .seg button:last-child { border-right: 0; }
+.seg.compact { display: flex; }
+.seg.compact button { flex: 1; padding: 6px 4px; font-size: 12.5px; }
 .seg button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
 .kbd { font-family: var(--f-mono); font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); }
 .tablewrap { overflow-x: auto; }
@@ -145,6 +147,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 tr:last-child td { border-bottom: 0; }
 td.r, th.r { text-align: right; }
+td.num { white-space: nowrap; }
 td.c, th.c { text-align: center; }
 
 /* ---------- Usuario y apariencia ---------- */
@@ -216,6 +219,8 @@ td.c, th.c { text-align: center; }
 .list-pick button { display: flex; justify-content: space-between; gap: 8px; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 10px 14px; cursor: pointer; min-height: 44px; }
 .list-pick button:hover { background: var(--sunk); }
 .list-pick button[aria-pressed='true'] { background: var(--accent-soft); }
+.bar { height: 8px; background: var(--sunk); border-radius: 99px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
 .vrow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) 90px 90px 44px; gap: 8px; align-items: end; }
 @media (max-width: 960px) {
   .grid2, .grid2.side { grid-template-columns: minmax(0, 1fr); }
@@ -297,4 +302,8 @@ td.c, th.c { text-align: center; }
   .vrow { grid-template-columns: 1fr 1fr; }
   table.rt td .variants { justify-content: flex-end; }
   .vrow .full { grid-column: 1 / -1; }
+  /* Clientes: lista y ficha en pantallas separadas */
+  .cli.has-sel .cli-list, .cli:not(.has-sel) .cli-detail { display: none; }
+  .cli .list-pick { max-height: none !important; }
+  table.rt td.empty { display: none; }
 }

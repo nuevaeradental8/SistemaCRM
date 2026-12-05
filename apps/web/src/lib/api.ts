@@ -47,6 +47,7 @@ export function refreshSession(): Promise<boolean> {
 interface Options {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 export async function api<T = unknown>(path: string, opts: Options = {}, retried = false): Promise<T> {
@@ -62,6 +63,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}, retried
       credentials: 'include',
       headers: {
         ...XHR,
+        ...opts.headers,
         ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
         ...(opts.body !== undefined && !isForm && { 'Content-Type': 'application/json' }),
       },

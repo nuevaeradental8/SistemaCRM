@@ -59,12 +59,13 @@ export const SECTIONS: Section[] = [
       { to: '/facturacion/cobranzas', label: 'Cobranzas' },
     ],
   },
-  { id: 'clientes', label: 'Clientes', to: '/clientes', anyOf: ['orders.create', 'payments.register'], icon: 'clientes', stage: 3 },
+  { id: 'clientes', label: 'Clientes', to: '/clientes', anyOf: ['customers.view'], icon: 'clientes', stage: 3 },
 ];
 
 // 7.11: cada etapa suma su pestaña (Inventario en la 2, Ventas en la 3, Reparto en la 4, ARCA en la 6, Agente en la 8, Datos en la 10).
 export const SETTINGS_TABS: Tab[] = [
   { to: '/configuracion/negocio', label: 'Negocio y comprobantes' },
+  { to: '/configuracion/ventas', label: 'Ventas y cobros' },
   { to: '/configuracion/usuarios', label: 'Usuarios y puestos' },
   { to: '/configuracion/inventario', label: 'Inventario' },
   { to: '/configuracion/avisos', label: 'Avisos' },
