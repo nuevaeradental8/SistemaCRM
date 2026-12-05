@@ -26,7 +26,7 @@
     "@nestjs/platform-socket.io": "^11.0.0",
     "@nestjs/websockets": "^11.0.0",
     "@zxcvbn-ts/language-common": "^3.0.4",
-    "argon2": "^0.41.1",
+    "argon2": "^0.45.2",
     "cookie-parser": "^1.4.7",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
