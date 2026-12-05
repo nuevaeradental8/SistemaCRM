@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { creditSettingsSchema, IVA_CONDITIONS, limitsSettingsSchema, salesSettingsSchema } from './customers';
 import { inventorySettingsSchema } from './inventory';
 import { HUMAN_ROLES } from './permissions';
 
@@ -53,7 +54,7 @@ export const userPatchSchema = z
   .strict();
 
 // --- Configuración (5.2 y 7.11). Etapa 1: secciones de Negocio y comprobantes, Usuarios y puestos, y Avisos. ---
-export const IVA_CONDITIONS = ['Responsable Inscripto', 'Monotributo', 'Exento', 'Consumidor Final'] as const;
+export { IVA_CONDITIONS };
 
 const cuit = z.string().regex(/^\d{11}$/, 'El CUIT tiene 11 dígitos, sin guiones');
 
@@ -142,6 +143,9 @@ export const securitySchema = z
 
 export const SETTINGS_SECTIONS = {
   inventory: inventorySettingsSchema,
+  sales: salesSettingsSchema,
+  credit: creditSettingsSchema,
+  limits: limitsSettingsSchema,
   business: businessSchema,
   bank: bankSchema,
   documents: documentsSchema,

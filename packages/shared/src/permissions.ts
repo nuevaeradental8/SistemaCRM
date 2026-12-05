@@ -33,6 +33,8 @@ export const PERMISSIONS = [
   'orders.deliver',
   'pos.sell',
   'lines.priceOverride',
+  'customers.view',
+  'customers.edit',
   'credit.override',
   'invoices.issue',
   'payments.register',
@@ -50,6 +52,8 @@ export const PERMISSIONS = [
 export type Permission = (typeof PERMISSIONS)[number];
 
 const VENTAS: Permission[] = [
+  'customers.view',
+  'customers.edit',
   'orders.create',
   'orders.edit',
   'quotes.manage',

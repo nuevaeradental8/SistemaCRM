@@ -19,6 +19,8 @@ export const ERROR_CODES = [
   'INVALID_TOKEN',
   'WEAK_PASSWORD',
   'COUNTER_BACKWARDS',
+  'IN_USE',
+  'DUPLICATE',
   'INTERNAL_ERROR',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

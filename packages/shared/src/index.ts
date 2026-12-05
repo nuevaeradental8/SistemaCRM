@@ -3,3 +3,4 @@ export * from './permissions';
 export * from './errors';
 export * from './schemas';
 export * from './inventory';
+export * from './customers';
