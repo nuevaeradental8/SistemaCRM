@@ -4,6 +4,7 @@ version: 2
 
 multi-ecosystem-groups:
   semanal:
+    target-branch: main
     schedule:
       interval: weekly
       day: monday
@@ -13,12 +14,10 @@ multi-ecosystem-groups:
 updates:
   - package-ecosystem: npm
     directory: /
-    target-branch: main
     multi-ecosystem-group: semanal
     patterns: ['*']
 
   - package-ecosystem: github-actions
     directory: /
-    target-branch: main
     multi-ecosystem-group: semanal
     patterns: ['*']
