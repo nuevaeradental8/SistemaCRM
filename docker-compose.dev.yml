@@ -1,0 +1,52 @@
+# Desarrollo: MongoDB 7 como replica set de un nodo (rs0) con --auth y keyFile, igual que producción (sección 18),
+# y Mailpit para ver los emails. La API y la web corren en el host con `pnpm dev`.
+name: ned-dev
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    # ponytail: el keyFile se genera dentro del volumen; con un solo nodo no hace falta compartirlo.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        f=/data/configdb/keyfile
+        test -s $$f || head -c 756 /dev/urandom | base64 -w0 > $$f
+        chmod 400 $$f && chown 999:999 $$f
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: [--replSet, rs0, --keyFile, /data/configdb/keyfile, --bind_ip_all, --wiredTigerCacheSizeGB, '1']
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Falta MONGO_ROOT_PASSWORD en .env}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Falta MONGO_APP_PASSWORD en .env}
+      MONGO_MIGRATIONS_PASSWORD: ${MONGO_MIGRATIONS_PASSWORD:?Falta MONGO_MIGRATIONS_PASSWORD en .env}
+      MONGO_READONLY_PASSWORD: ${MONGO_READONLY_PASSWORD:?Falta MONGO_READONLY_PASSWORD en .env}
+    # Solo en desarrollo y solo en localhost. En producción Mongo no publica puertos (16.8).
+    ports: ['127.0.0.1:27017:27017']
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - ./deploy/mongo/init.js:/docker-entrypoint-initdb.d/init.js:ro
+    healthcheck:
+      # Inicia el replica set la primera vez; después solo verifica que haya primario.
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh -u root -p "$$MONGO_INITDB_ROOT_PASSWORD" --quiet --eval
+          "try { rs.status().myState === 1 ? 0 : 1 } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }); 1 }"
+          | grep -qx 0
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports: ['127.0.0.1:1025:1025', '127.0.0.1:8025:8025']
+
+volumes:
+  mongo-data:
+  mongo-config:

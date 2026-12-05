@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+*.tsbuildinfo
+deploy/mongo/keyfile
+uploads/
+playwright-report/
+test-results/
+apps/web/dev-dist/
