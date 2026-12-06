@@ -41,6 +41,7 @@ pnpm lint && pnpm typecheck
 pnpm test                       # unitarios + integración (replica set en memoria, sin Docker)
 pnpm e2e                        # Playwright escritorio + celular (API en memoria + build de la web)
 pnpm --filter @ned/api test:docker   # auditLog solo inserción contra el Mongo de Docker
+pnpm --filter @ned/api test:arca     # factura real en la homologación de ARCA (necesita ARCA_TEST_* en el .env)
 pnpm db:down
 ```
 
