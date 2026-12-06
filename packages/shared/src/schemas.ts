@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { creditSettingsSchema, IVA_CONDITIONS, limitsSettingsSchema, salesSettingsSchema } from './customers';
 import { inventorySettingsSchema } from './inventory';
+import { deliverySettingsSchema } from './sales';
 import { HUMAN_ROLES } from './permissions';
 
 // Todos los objetos son .strict(): rechazan campos no declarados (equivale a whitelist + forbidNonWhitelisted).
@@ -92,7 +93,8 @@ export const documentsSchema = z
   .strict();
 
 export const quotesSchema = z
-  .object({ defaultValidityDays: z.number().int().min(1).max(365), footerText: optText(500) })
+  // El pie del presupuesto es documents.quoteFooter (decisión 24, resuelta en la Etapa 4).
+  .object({ defaultValidityDays: z.number().int().min(1).max(365) })
   .strict();
 
 export const remitoSchema = z
@@ -146,6 +148,7 @@ export const SETTINGS_SECTIONS = {
   sales: salesSettingsSchema,
   credit: creditSettingsSchema,
   limits: limitsSettingsSchema,
+  delivery: deliverySettingsSchema,
   business: businessSchema,
   bank: bankSchema,
   documents: documentsSchema,

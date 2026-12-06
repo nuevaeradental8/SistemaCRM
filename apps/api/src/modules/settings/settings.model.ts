@@ -40,7 +40,7 @@ export const DEFAULT_SETTINGS = {
     remitoCopies: ['ORIGINAL · CLIENTE', 'DUPLICADO · CONSTANCIA DE ENTREGA'],
     showCcBox: true,
   },
-  quotes: { defaultValidityDays: 7, footerText: '' },
+  quotes: { defaultValidityDays: 7 },
   remito: { pointOfSale: 3 /* TODO(confirmar) 15.1 */, mode: 'interno' /* TODO(confirmar) 15.2 */, cai: '', caiExpiry: '' },
   notifications: {
     rules: [
@@ -77,6 +77,17 @@ export const DEFAULT_SETTINGS = {
     overdueGraceDays: 0,
   },
   limits: { maxDiscountPct: 10 /* TODO(confirmar) 15.8 */ },
+  delivery: {
+    // TODO(confirmar): franjas, días de reparto, cupo y tolerancia reales (7.11.4). Valores de la demo.
+    slots: [
+      { label: 'Mañana', from: '09:00', to: '12:00' },
+      { label: 'Tarde', from: '15:00', to: '18:00' },
+    ],
+    weekdays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+    defaultCapacity: 10,
+    lateToleranceMin: 15,
+    defaultDriverUserId: null as string | null,
+  },
 } satisfies Record<SettingsSection, unknown>;
 
 /** Valores que el admin tiene que revisar: la pantalla los marca "a confirmar" hasta que se guarde su sección. */
@@ -90,6 +101,9 @@ export const DEFAULT_TO_CONFIRM = [
   'remito.mode',
   'credit.defaultTermDays',
   'limits.maxDiscountPct',
+  'delivery.slots',
+  'delivery.weekdays',
+  'delivery.lateToleranceMin',
 ];
 
 /** Listas de catálogo (7.11 Inventario). Se editan con /catalog-lists para poder renombrar y fusionar. */

@@ -5,7 +5,7 @@ import { hashSecret } from '../modules/auth/password';
 import { ensureSettings } from '../modules/settings/settings.service';
 import type { SettingsData } from '../modules/settings/settings.model';
 import type { Types } from 'mongoose';
-import { seedCustomers, seedInventory } from './example-data';
+import { seedCustomers, seedInventory, seedOrders } from './example-data';
 import { connect, run } from './db';
 
 const USERS = [
@@ -14,6 +14,8 @@ const USERS = [
   { name: 'Sofía', email: 'sofia@ejemplo.test', role: 'ventas' },
   // En la demo es "Depósito y reparto": el rol depósito ya incluye entregar (16.3).
   { name: 'Hernán', email: 'hernan@ejemplo.test', role: 'deposito' },
+  // Repartidor de la demo (Etapa 4): ve solo sus tandas.
+  { name: 'Cristian', email: 'cristian@ejemplo.test', role: 'reparto' },
 ] as const;
 
 void run(async () => {
@@ -43,6 +45,8 @@ void run(async () => {
   console.log(inv.created ? '✓ Inventario: 4 distribuidores y 8 productos con variantes' : '· Inventario de ejemplo ya cargado');
   const cus = await seedCustomers(conn, marina?._id ?? null);
   console.log(cus.created ? '✓ Clientes: 6 de ejemplo con movimientos de cuenta corriente' : '· Clientes de ejemplo ya cargados');
+  const ord = await seedOrders(conn, marina?._id ?? null);
+  console.log(ord.created ? '✓ Pedidos en todos los estados, 5 tandas y 6 presupuestos' : '· Pedidos de ejemplo ya cargados');
   console.log('\nContraseña: SEED_PASSWORD del .env · PIN: SEED_PIN del .env');
   await conn.close();
 });

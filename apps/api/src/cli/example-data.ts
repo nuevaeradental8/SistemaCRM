@@ -2,6 +2,7 @@
 // Lo usan `pnpm api seed` (solo desarrollo) y el servidor de E2E.
 import { ean13 } from '@ned/shared';
 import { Types, type Connection } from 'mongoose';
+import { op } from '../common/db';
 import { withTransaction } from '../common/transaction';
 import { searchTextOf } from '../modules/inventory/products.service';
 import { applyStock } from '../modules/inventory/stock';
@@ -180,6 +181,169 @@ export async function seedCustomers(conn: Connection, userId: Types.ObjectId | n
         // Fecha de ejemplo en el pasado (solo el seed reescribe `at`).
         await conn.model('LedgerEntry').updateOne({ _id: entryId }, { $set: { at, example: true } }, { session });
       }
+    }
+  });
+  return { created: true };
+}
+
+// ---------- Etapa 4: pedidos, tandas y presupuestos de la demo ----------
+
+type It = [sku: string, variant: string, qty: number];
+interface ExampleOrder {
+  c: string;
+  source: 'whatsapp' | 'manual';
+  status: 'nuevo' | 'preparando' | 'en_tanda' | 'entregado';
+  method: 'transferencia' | 'contra_reembolso' | 'cuenta_corriente' | 'circulo';
+  items: It[];
+  daysAgo: number;
+  note?: string;
+  run?: string;
+  delivered?: { time: string; receivedBy: string };
+  quote?: string;
+}
+
+const EXAMPLE_ORDERS: ExampleOrder[] = [
+  { c: 'C01', source: 'whatsapp', status: 'nuevo', method: 'transferencia', items: [['RES-Z350-4G', 'A2', 3], ['GUA-NIT-100', 'S', 2]], daysAgo: 0, note: 'Entregar a la tarde' },
+  { c: 'C03', source: 'whatsapp', status: 'nuevo', method: 'circulo', items: [['ANE-CAR-4%', '1:100.000', 2]], daysAgo: 0 },
+  // C02 ya supera el tope: este pedido muestra el aviso rojo y pide autorización.
+  { c: 'C02', source: 'manual', status: 'nuevo', method: 'cuenta_corriente', items: [['FRE-DIA-FG', '2135 cono', 5]], daysAgo: 0 },
+  { c: 'C02', source: 'manual', status: 'preparando', method: 'transferencia', items: [['BAR-TRI-50', 'Celeste', 10], ['GUA-NIT-100', 'M', 8], ['ALG-JEL-450', 'Normal', 4]], daysAgo: 0 },
+  { c: 'C04', source: 'whatsapp', status: 'preparando', method: 'contra_reembolso', items: [['LIM-K-21', '#15-40', 3], ['FRE-DIA-FG', '1012 redonda', 10]], daysAgo: 0 },
+  { c: 'C05', source: 'whatsapp', status: 'en_tanda', method: 'contra_reembolso', items: [['ION-VIT-15', 'A3', 1], ['GUA-NIT-100', 'L', 4]], daysAgo: 3, run: 'T3' },
+  { c: 'C06', source: 'manual', status: 'en_tanda', method: 'transferencia', items: [['RES-Z350-4G', 'A3', 2]], daysAgo: 3, run: 'T1' },
+  { c: 'C02', source: 'manual', status: 'entregado', method: 'cuenta_corriente', items: [['GUA-NIT-100', 'M', 6]], daysAgo: 3, run: 'P1', delivered: { time: '18:25', receivedBy: 'Recepción (Paula)' } },
+  { c: 'C01', source: 'whatsapp', status: 'entregado', method: 'transferencia', items: [['ANE-CAR-4%', '1:100.000', 1]], daysAgo: 5, run: 'P2', delivered: { time: '10:47', receivedBy: 'Secretaria (Marta)' }, quote: 'convertido' },
+];
+
+/** Tandas: 3 próximas (T1–T3) y 2 pasadas (P1, P2) con las entregas registradas. Días relativos a hoy. */
+const EXAMPLE_RUNS: Record<string, { day: number; from: string; to: string; driver: 'hernan' | 'cristian'; capacity: number; departed?: string }> = {
+  T1: { day: 1, from: '09:00', to: '12:00', driver: 'hernan', capacity: 10 },
+  T2: { day: 1, from: '15:00', to: '18:00', driver: 'hernan', capacity: 10 },
+  T3: { day: 2, from: '09:00', to: '12:00', driver: 'cristian', capacity: 8 },
+  P1: { day: -1, from: '15:00', to: '18:00', driver: 'hernan', capacity: 10, departed: '14:50' },
+  P2: { day: -2, from: '09:00', to: '12:00', driver: 'hernan', capacity: 10, departed: '09:05' },
+};
+
+/** Presupuestos en todos los estados. `old`: factor del precio con que se cargó (precios viejos). */
+const EXAMPLE_QUOTES: { key: string; c: string; status: string; items: It[]; daysAgo: number; old?: number }[] = [
+  { key: 'borrador', c: 'C06', status: 'borrador', items: [['LIM-K-21', '#15-40', 4], ['ANE-CAR-4%', '1:100.000', 1]], daysAgo: 0 },
+  { key: 'aceptado', c: 'C05', status: 'aceptado', items: [['ION-VIT-15', 'A2', 2], ['RES-Z350-4G', 'A2', 4], ['FRE-DIA-FG', '2135 cono', 10]], daysAgo: 2 },
+  { key: 'enviado', c: 'C02', status: 'enviado', items: [['GUA-NIT-100', 'M', 20], ['BAR-TRI-50', 'Celeste', 20], ['ALG-JEL-450', 'Normal', 6]], daysAgo: 3, old: 0.97 },
+  { key: 'convertido', c: 'C01', status: 'convertido', items: [['ANE-CAR-4%', '1:100.000', 1]], daysAgo: 6, old: 0.93 },
+  { key: 'rechazado', c: 'C03', status: 'rechazado', items: [['ALG-JEL-450', 'Rápido', 2]], daysAgo: 9 },
+  { key: 'vencido', c: 'C04', status: 'vencido', items: [['RES-Z350-4G', 'A1', 3]], daysAgo: 13, old: 0.86 },
+];
+
+/** Pedidos en todos los estados, tandas y presupuestos de ejemplo. Los confirmados descuentan stock con movimiento. Idempotente. */
+export async function seedOrders(conn: Connection, userId: Types.ObjectId | null = null) {
+  if (await conn.model('Order').exists({ example: true })) return { created: false };
+  const { totalsOf, lineNet, deliveryCompliance } = await import('@ned/shared');
+  const { nextNumber } = await import('../common/counters');
+  const { addDays, endOfDayAR, todayAR } = await import('../modules/orders/lines');
+  const today = todayAR();
+  const users = await conn.model('User').find({ email: op({ $in: ['hernan@ejemplo.test', 'cristian@ejemplo.test'] }) }, { email: 1 }).lean<{ _id: Types.ObjectId; email: string }[]>();
+  const driver = (k: 'hernan' | 'cristian') => users.find((u) => u.email.startsWith(k))?._id ?? null;
+  const customers = new Map<string, Types.ObjectId>();
+  for (const c of EXAMPLE_CUSTOMERS) {
+    const doc = await conn.model('Customer').findOne({ example: true, name: c.name }, { _id: 1 }).lean<{ _id: Types.ObjectId }>();
+    if (doc) customers.set(c.key, doc._id);
+  }
+  const products = await conn.model('Product').find({ example: true }).lean<{ _id: Types.ObjectId; sku: string; name: string; priceCents: number; vatRate: number; variants: { _id: Types.ObjectId; name: string }[] }[]>();
+  const lines = (items: It[], factor = 1) =>
+    items.map(([sku, variant, qty]) => {
+      const p = products.find((x) => x.sku === sku)!;
+      const v = p.variants.find((x) => x.name === variant)!;
+      const price = Math.round((p.priceCents * factor) / 100) * 100;
+      return { productId: p._id, variantId: v._id, sku, name: p.name, variantName: v.name, qty, unitPriceCents: price, listPriceCentsAtEntry: price, discountPct: 0, vatRate: p.vatRate, lineNetCents: lineNet(price, qty) };
+    });
+  const at = (daysAgo: number, time = '10:00') => new Date(`${addDays(today, -daysAgo)}T${time}:00-03:00`);
+  const event = (type: string, when: Date) => ({ at: when, userId, type });
+
+  await withTransaction(conn, async (session) => {
+    const runs = new Map<string, { _id: Types.ObjectId; date: string; from: string; to: string; departedAt: Date | null }>();
+    for (const [key, r] of Object.entries(EXAMPLE_RUNS)) {
+      const date = addDays(today, r.day);
+      const departedAt = r.departed ? new Date(`${date}T${r.departed}:00-03:00`) : null;
+      const [doc] = await conn.model('DeliveryRun').create([{ date, windowFrom: r.from, windowTo: r.to, driverUserId: driver(r.driver), capacity: r.capacity, departedAt, example: true, createdBy: userId }], { session });
+      runs.set(key, { _id: doc!._id as Types.ObjectId, date, from: r.from, to: r.to, departedAt });
+    }
+
+    const quoteIds = new Map<string, Types.ObjectId>();
+    for (const q of EXAMPLE_QUOTES) {
+      const items = lines(q.items, q.old);
+      const issuedAt = at(q.daysAgo);
+      const number = `PR-${String(await nextNumber(conn, 'quote', session)).padStart(4, '0')}`;
+      const events = [event('created', issuedAt), ...(q.status === 'vencido' ? [event('expired', at(q.daysAgo - 7, '23:59'))] : [])];
+      const [doc] = await conn.model('Quote').create(
+        [
+          {
+            number,
+            customerId: customers.get(q.c),
+            status: q.status,
+            issuedAt,
+            validUntil: endOfDayAR(addDays(today, 7 - q.daysAgo)),
+            items,
+            totals: totalsOf(items),
+            priceListDate: issuedAt,
+            sends: ['enviado', 'aceptado'].includes(q.status) ? [{ channel: 'whatsapp', at: issuedAt, userId, status: 'manual', providerId: null }] : [],
+            events,
+            example: true,
+            createdBy: userId,
+          },
+        ],
+        { session },
+      );
+      quoteIds.set(q.key, doc!._id as Types.ObjectId);
+    }
+
+    for (const o of EXAMPLE_ORDERS) {
+      const _id = new Types.ObjectId();
+      const items = lines(o.items);
+      const number = `P-${String(await nextNumber(conn, 'order', session)).padStart(4, '0')}`;
+      const createdAt = at(o.daysAgo, '09:30');
+      const committed = o.status !== 'nuevo';
+      if (committed) {
+        for (const l of items) await applyStock(conn, session, { productId: l.productId, variantId: l.variantId, qty: -l.qty, reason: 'order_confirmed', refType: 'order', refId: String(_id), note: number, userId: userId ? String(userId) : null });
+      }
+      const run = o.run ? runs.get(o.run)! : null;
+      const deliveredAt = o.delivered && run ? new Date(`${run.date}T${o.delivered.time}:00-03:00`) : null;
+      const comp = o.delivered && run ? deliveryCompliance(o.delivered.time, run.from, run.to, 15) : null;
+      const events = [event('created', createdAt), ...(committed ? [event('confirmed', createdAt)] : []), ...(run ? [event('dispatched', createdAt)] : []), ...(deliveredAt ? [event('delivered', deliveredAt)] : [])];
+      await conn.model('Order').create(
+        [
+          {
+            _id,
+            number,
+            customerId: customers.get(o.c),
+            source: o.source,
+            status: o.status,
+            items,
+            totals: totalsOf(items),
+            payment: { method: o.method, installments: o.method === 'circulo' ? 3 : null, posMethod: null },
+            stockCommitted: committed,
+            quoteId: o.quote ? quoteIds.get(o.quote) : null,
+            deliveryNote: o.note ?? '',
+            delivery: {
+              runId: run?._id ?? null,
+              windowFrom: run?.from ?? null,
+              windowTo: run?.to ?? null,
+              departedAt: run?.departedAt ?? null,
+              deliveredAt,
+              receivedBy: o.delivered?.receivedBy ?? '',
+              compliance: comp?.compliance ?? null,
+              lateMinutes: comp?.lateMinutes ?? 0,
+              onTime: comp ? comp.compliance === 'en_franja' : null,
+            },
+            events,
+            example: true,
+            createdBy: userId,
+          },
+        ],
+        { session },
+      );
+      // createdAt es inmutable para Mongoose: la fecha de ejemplo se escribe directo en la colección.
+      await conn.collection('orders').updateOne({ _id }, { $set: { createdAt } }, { session });
+      if (o.quote) await conn.model('Quote').updateOne({ _id: quoteIds.get(o.quote) }, { $set: { orderId: _id } }, { session });
     }
   });
   return { created: true };

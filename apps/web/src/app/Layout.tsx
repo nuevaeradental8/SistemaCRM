@@ -110,11 +110,18 @@ export function Layout() {
             </button>
           </div>
           <nav className="nav" aria-label="Secciones">
-            {visible.map((s) => (
-              <NavLink key={s.id} to={s.to} className={() => (section.id === s.id ? 'active' : '')}>
-                {s.label}
-              </NavLink>
-            ))}
+            {visible.map((s) =>
+              // El repartidor no ve el tablero: en su lugar, "Mi tanda".
+              s.id === 'pedidos' && !has('orders.confirm') ? (
+                <NavLink key="tandas" to="/tandas" className={() => (section.id === 'tandas' ? 'active' : '')}>
+                  Mi tanda
+                </NavLink>
+              ) : (
+                <NavLink key={s.id} to={s.to} className={() => (section.id === s.id ? 'active' : '')}>
+                  {s.label}
+                </NavLink>
+              ),
+            )}
             {isAdmin && (
               <NavLink to="/configuracion/negocio" className={() => (section.id === 'configuracion' ? 'active' : '')}>
                 Configuración

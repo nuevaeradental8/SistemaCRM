@@ -178,7 +178,8 @@ function DocumentsCard({ s }: { s: Settings }) {
 }
 
 function QuotesCard({ s }: { s: Settings }) {
-  const f = useSectionForm('quotes', s.quotes);
+  // Solo la vigencia: el pie del presupuesto está en Textos de los comprobantes (documents.quoteFooter).
+  const f = useSectionForm('quotes', { defaultValidityDays: s.quotes.defaultValidityDays });
   return (
     <SettingsCard title="Presupuestos" historyOf="quotes" onSubmit={f.save} saving={f.saving} error={f.error} dirty={f.isDirty} onReset={f.reset}>
       <Field label="Vigencia por defecto (días)">

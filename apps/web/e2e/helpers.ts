@@ -7,6 +7,7 @@ export const USERS = {
   julian: { email: 'julian@ejemplo.test', name: 'Julián', role: 'Ventas' },
   sofia: { email: 'sofia@ejemplo.test', name: 'Sofía', role: 'Ventas' },
   hernan: { email: 'hernan@ejemplo.test', name: 'Hernán', role: 'Depósito' },
+  cristian: { email: 'cristian@ejemplo.test', name: 'Cristian', role: 'Reparto' },
 } as const;
 
 export const isMobile = (page: Page) => (page.viewportSize()?.width ?? 1280) < 640;
@@ -27,4 +28,22 @@ export const userButton = (page: Page, user: keyof typeof USERS) =>
 export async function expectNoHorizontalScroll(page: Page) {
   const { sw, iw } = await page.evaluate(() => ({ sw: document.scrollingElement!.scrollWidth, iw: window.innerWidth }));
   expect(sw).toBeLessThanOrEqual(iw);
+}
+
+/** Llama a la API con la sesión del navegador (para preparar datos que la prueba no ejercita por la interfaz). */
+export async function apiCall<T = unknown>(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> {
+  return page.evaluate(
+    async ({ method, path, body }) => {
+      const xhr = { 'X-Requested-With': 'XMLHttpRequest' };
+      const t = (await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include', headers: xhr }).then((r) => r.json())) as { accessToken: string };
+      const r = await fetch(`/api/v1${path}`, {
+        method,
+        credentials: 'include',
+        headers: { ...xhr, 'Content-Type': 'application/json', Authorization: `Bearer ${t.accessToken}` },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    },
+    { method, path, body },
+  ) as Promise<{ status: number; body: T }>;
 }

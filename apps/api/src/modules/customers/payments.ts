@@ -175,6 +175,12 @@ export class AccountService {
         const exists = (await this.payments.exists({ _id: id }).session(session)) || (await this.charges.exists({ _id: id }).session(session));
         throw exists ? new AppError('INVALID_STATE_TRANSITION', 409, 'Ese comprobante ya está anulado') : notFound('No existe ese comprobante');
       }
+      // Cobro contra reembolso de la Etapa 4: no tiene asiento (decisión 81), así que la anulación tampoco.
+      if (!doc.ledgerEntryId) {
+        await this.audit.record(who, { action: 'payment.void', entity: 'payment', entityId: id, details: { number: doc.number, reason, amountCents: doc.amountCents } }, session);
+        const c = await this.customers.findById(doc.customerId, { balanceCents: 1 }).session(session).lean<CustomerDoc>();
+        return { id, number: doc.number, balanceAfterCents: c?.balanceCents ?? 0 };
+      }
       const r = await postLedger(this.conn, session, {
         customerId: doc.customerId,
         type: 'ajuste',

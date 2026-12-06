@@ -33,6 +33,8 @@ export const PERMISSIONS = [
   'orders.deliver',
   'pos.sell',
   'lines.priceOverride',
+  /** Descuento por encima de settings.limits.maxDiscountPct o precio bajo costo (7.1). Solo admin. */
+  'lines.priceOverrideUnlimited',
   'customers.view',
   'customers.edit',
   'credit.override',

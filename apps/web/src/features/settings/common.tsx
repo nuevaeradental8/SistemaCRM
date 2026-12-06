@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { errorText, Modal, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
-import type { AuditEntry, UserRow } from '../../lib/types';
+import type { AuditEntry, DeliverySettings, UserRow } from '../../lib/types';
 
 export interface Settings {
   version: number;
@@ -12,7 +12,7 @@ export interface Settings {
   business: { name: string; legalName?: string; cuit?: string; ivaCondition: string; iibb?: string; activityStart?: string; address?: string; phone?: string; email?: string };
   bank: { alias?: string; cbu?: string; bankName?: string; holder?: string };
   documents: { remitoFooter?: string; invoiceFooter?: string; quoteFooter?: string; remitoCopies: string[]; showCcBox: boolean };
-  quotes: { defaultValidityDays: number; footerText?: string };
+  quotes: { defaultValidityDays: number };
   remito: { pointOfSale: number; mode: 'interno' | 'cai'; cai?: string; caiExpiry?: string };
   notifications: { rules: { event: string; inApp: string[]; email: string[] }[] };
   security: { idleLogoutHours: number; screenLockMinutes: number };
@@ -20,11 +20,12 @@ export interface Settings {
   sales: { paymentMethods: { key: string; label: string; active: boolean; channels: ('mostrador' | 'pedido')[] }[]; defaultVatRate: number; priceRounding: number; allowBelowCost: boolean };
   credit: { defaultTermDays: number; defaultLimitCents: number; overLimitPolicy: 'autorizar' | 'bloquear'; overdueGraceDays: number };
   limits: { maxDiscountPct: number };
+  delivery: DeliverySettings;
   counters: Record<'quote' | 'return' | 'po' | 'remito', number>;
   devices: { id: string; name: string; registeredAt: string; registeredBy: string }[];
 }
 
-export type SectionKey = 'sales' | 'credit' | 'limits' | 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'notifications' | 'security';
+export type SectionKey = 'sales' | 'credit' | 'limits' | 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'notifications' | 'security' | 'delivery';
 
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<UserRow[]>('/users') });

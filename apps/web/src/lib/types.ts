@@ -20,6 +20,19 @@ export interface PublicSettings {
   business: { name: string };
   security: { idleLogoutHours: number; screenLockMinutes: number };
   logoUrl: string | null;
+  orderPaymentMethods: { key: string; label: string }[];
+  limits: { maxDiscountPct: number };
+  allowBelowCost: boolean;
+  quotes: { defaultValidityDays: number };
+  delivery: DeliverySettings;
+}
+
+export interface DeliverySettings {
+  slots: { label: string; from: string; to: string }[];
+  weekdays: string[];
+  defaultCapacity: number;
+  lateToleranceMin: number;
+  defaultDriverUserId: string | null;
 }
 
 export interface UserRow {

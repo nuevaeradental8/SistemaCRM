@@ -52,7 +52,18 @@ export class SettingsService implements OnModuleInit {
   /** Lo mínimo que necesita cualquier usuario logueado (nombre del negocio, tiempos de bloqueo). */
   async publicView() {
     const s = await this.get();
-    return { version: s.version, business: { name: s.business.name }, security: s.security, logoFileId: s.logoFileId };
+    return {
+      version: s.version,
+      business: { name: s.business.name },
+      security: s.security,
+      logoFileId: s.logoFileId,
+      // Etapa 4: lo que necesita el editor de pedidos y presupuestos y la carga de tandas (sin datos sensibles).
+      orderPaymentMethods: s.sales.paymentMethods.filter((m) => m.active && (m.channels as string[]).includes('pedido')).map(({ key, label }) => ({ key, label })),
+      limits: s.limits,
+      allowBelowCost: s.sales.allowBelowCost,
+      quotes: { defaultValidityDays: s.quotes.defaultValidityDays },
+      delivery: s.delivery,
+    };
   }
 
   async patch(section: SettingsSection, value: unknown, actor: Actor) {
