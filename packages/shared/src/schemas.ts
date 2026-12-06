@@ -1,4 +1,5 @@
 import { arcaSettingsSchema, circuloSettingsSchema } from './invoices';
+import { aiSettingsSchema } from './purchasing';
 import { z } from 'zod';
 import { creditSettingsSchema, IVA_CONDITIONS, limitsSettingsSchema, salesSettingsSchema } from './customers';
 import { inventorySettingsSchema } from './inventory';
@@ -157,12 +158,13 @@ export const SETTINGS_SECTIONS = {
   remito: remitoSchema,
   arca: arcaSettingsSchema,
   circulo: circuloSettingsSchema,
+  ai: aiSettingsSchema,
   notifications: notificationsSchema,
   security: securitySchema,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 /** Secciones que piden reconfirmar la contraseña (🔒 en 7.11). */
-export const SENSITIVE_SECTIONS: readonly SettingsSection[] = ['business', 'remito', 'arca'];
+export const SENSITIVE_SECTIONS: readonly SettingsSection[] = ['business', 'remito', 'arca', 'ai'];
 
 /** Contadores editables desde Configuración (solo avanzan). */
 export const ADVANCEABLE_COUNTERS = ['quote', 'return', 'po', 'remito'] as const;
