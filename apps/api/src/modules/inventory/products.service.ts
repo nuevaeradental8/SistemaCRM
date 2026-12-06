@@ -342,13 +342,16 @@ export class ProductsService {
   }
 
   /** Mínimo para todas las variantes del producto de una vez (5.4). */
-  async setMinStock(id: string, minStock: number, actor: Actor) {
+  async setMinStock(id: string, minStock: number, actor: Actor, variantId?: string) {
     if (!isValidObjectId(id)) throw notFound('No existe ese producto');
     await withTransaction(this.conn, async (session) => {
       const p = await this.products.findById(id, { variants: 1 }).session(session).lean<ProductDoc>();
       if (!p) throw notFound('No existe ese producto');
-      await this.products.updateOne({ _id: p._id }, { $set: { 'variants.$[].minStock': minStock } }, { session });
-      await this.audit.record(actor, { action: 'product.min_stock', entity: 'product', entityId: id, before: p.variants.map((v) => v.minStock), after: minStock }, session);
+      if (variantId) {
+        if (!p.variants.some((v) => String(v._id) === variantId)) throw notFound('No existe esa variante');
+        await this.products.updateOne({ _id: p._id, 'variants._id': new Types.ObjectId(variantId) }, { $set: { 'variants.$.minStock': minStock } }, { session });
+      } else await this.products.updateOne({ _id: p._id }, { $set: { 'variants.$[].minStock': minStock } }, { session });
+      await this.audit.record(actor, { action: 'product.min_stock', entity: 'product', entityId: id, before: p.variants.map((v) => v.minStock), after: { minStock, variantId: variantId ?? null } }, session);
     });
     return this.get(id);
   }

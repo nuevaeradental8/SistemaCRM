@@ -76,7 +76,7 @@ export class ProductsController {
   @Patch('products/:id/min-stock')
   @RequirePermission('products.edit')
   minStock(@Param('id') id: string, @Body(new Zod(minStockSchema)) body: z.infer<typeof minStockSchema>, @Auth() a: AuthContext, @Req() req: Request) {
-    return this.products.setMinStock(id, body.minStock, actor(a, req));
+    return this.products.setMinStock(id, body.minStock, actor(a, req), body.variantId);
   }
 
   @Post('products/:id/stock-adjustments')
