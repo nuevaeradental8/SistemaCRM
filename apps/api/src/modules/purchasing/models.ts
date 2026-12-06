@@ -95,7 +95,7 @@ supplierCodeSchema.index({ distributorId: 1, code: 1 }, { unique: true });
 
 /** 16.7 / 10.6.6: qué se le pidió al proveedor de IA (sin datos de clientes) y cuánto consumió. */
 export const aiUsageSchema = new Schema(
-  { at: { type: Date, required: true }, kind: String, model: String, inputTokens: Number, outputTokens: Number, userId: Schema.Types.ObjectId, ok: Boolean, detail: String },
+  { at: { type: Date, required: true }, kind: String, use: String, provider: String, model: String, inputTokens: Number, outputTokens: Number, costUsd: { type: Number, default: 0 }, userId: Schema.Types.ObjectId, ok: Boolean, detail: String },
   { versionKey: false, collection: 'aiUsage' },
 );
 aiUsageSchema.index({ at: -1 });

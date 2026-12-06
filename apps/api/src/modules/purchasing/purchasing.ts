@@ -31,7 +31,8 @@ import { whoOf, type Who } from '../orders/lines';
 import { dateAR, renderDoc } from '../billing/pdf';
 import { issuerSnapshot, sendPdf } from '../billing/remitos';
 import { SettingsService } from '../settings/settings.service';
-import { LlmService } from './llm';
+import { FollowupsService } from '../whatsapp/followups';
+import { AiService } from '../ai/ai.service';
 import type { GoodsReceiptDoc, GoodsReceiptLineDoc, PurchaseOrderDoc } from './models';
 
 const conflict = () => new AppError('VERSION_CONFLICT', 409, 'Otra persona modificó este pedido. Recargá y volvé a intentar.');
@@ -70,8 +71,15 @@ export class PurchasingService {
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
     private readonly files: FilesService,
-    private readonly llm: LlmService,
+    private readonly llm: AiService,
+    private readonly followups: FollowupsService,
   ) {}
+
+  /** Después del commit: avisa a los clientes que esperaban lo que ingresó (10.3). */
+  private async afterReceipt(id: string) {
+    const r = await this.receipts.findById(id, { lines: 1 }).lean<GoodsReceiptDoc>();
+    if (r) await this.followups.restockArrived(r.lines.map((l) => l.variantId).filter(Boolean) as Types.ObjectId[]);
+  }
 
   // ---------- 7.7 Reposición ----------
 
@@ -209,6 +217,7 @@ export class PurchasingService {
       if (!lines.length) throw new AppError('VALIDATION_ERROR', 400, 'Indicá al menos una cantidad recibida.');
       return this.createInTx(session, { distributorId: String(po.distributorId), docType: input.docType ?? 'Remito', docNumber: input.docNumber ?? '', docDate: '', purchaseOrderId: id, fileId: null, extractedBy: 'manual', lines, force: true }, who, 'po_received');
     });
+    await this.afterReceipt(r.id);
     return this.getReceipt(r.id);
   }
 
@@ -254,7 +263,7 @@ export class PurchasingService {
     if (!file) throw new AppError('VALIDATION_ERROR', 400, 'Elegí una foto o un PDF del comprobante.');
     const fileId = await this.files.save(file.buffer, { purpose: 'goods_receipt', allowed: ['jpeg', 'png', 'webp', 'pdf'], maxBytes: RECEIPT_MAX_BYTES, userId: who.userId });
     const stored = (await this.files.readById(fileId))!;
-    const r = await this.llm.readDocument({ kind: stored.kind as 'jpeg', data: stored.data }, '', who.userId);
+    const r = await this.llm.readDocument({ kind: stored.kind as 'jpeg', data: stored.data }, who.userId);
     return { fileId, fileUrl: this.files.signedUrl(fileId), model: r.model, ...(await this.propose(r.extraction)) };
   }
 
@@ -337,6 +346,7 @@ export class PurchasingService {
   /** 6.11 Confirmar el ingreso. Con `Idempotency-Key`: dos clics hacen un solo ingreso. */
   async createReceipt(input: GoodsReceiptInput, key: string | undefined, who: Who) {
     const r = await idempotent(this.conn, who.userId, key, (session) => this.createInTx(session, input, who, 'purchase_receipt'));
+    await this.afterReceipt(r.id);
     return this.getReceipt(r.id);
   }
 
