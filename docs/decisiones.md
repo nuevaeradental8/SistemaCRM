@@ -214,3 +214,41 @@ Decisiones que no están en la especificación o que la interpretan. Cada una di
 147. **Permisos**: la lista de reposición es lectura de inventario (decisión 53); pedidos con `purchasing.manage`; ingresos con `goodsReceipts.create`; recibir desde el pedido pide los dos.
 148. **Configuración → Agente e integraciones** se abre con la sección Inteligencia artificial (proveedor, modelo, tiempo límite, clave, probar conexión); la Etapa 8 suma el resto.
 149. **Seed**: un pedido pendiente a Descartables del Atlántico (guantes L y XL) y uno recibido de Pampa Insumos con su ingreso IN-0001 y dos códigos de proveedor ya asociados.
+
+## Etapa 8 — WhatsApp y agente
+
+### Acordadas con el cliente / responsable
+150. **Varios proveedores de IA** (pedido del responsable al aprobar el plan): Anthropic (Claude), OpenAI (ChatGPT) y Google (Gemini), cada uno con su SDK oficial (`@anthropic-ai/sdk`, `openai`, `@google/genai`) detrás de la interfaz `LlmProvider` (10.6.1). Cada uso (conversación, lectura de comprobantes, modelo rápido) elige proveedor y modelo por separado; hay una clave cifrada por proveedor. La clave de Anthropic de la Etapa 7 sigue sirviendo hasta reemplazarla. `TODO(confirmar)`: proveedor y modelo de cada uso, tope mensual y precios.
+151. **Adaptadores**: Claude con herramientas estrictas, esfuerzo (no acepta temperatura) y reintento del lado del servidor (`fallbacks`) solo en los modelos que lo soportan; OpenAI con Chat Completions (funciones estrictas, `reasoning_effort`, `json_schema`); Gemini con `functionDeclarations` y `responseJsonSchema`. Dentro de una vuelta de herramientas se reenvía el mensaje original del proveedor (bloques de razonamiento o firmas). Se prueban con un servidor local que responde con el formato de cada proveedor; no hay prueba automática contra los servicios reales.
+152. **Se empieza con el simulador de Meta** (sin cuenta real): `test/meta-sim.ts` responde como la Cloud API y entrega mensajes firmados al webhook. Los tokens de servicio (10.6.5, webhooks entrantes) se difieren.
+
+### Agente
+153. **El agente vive en la API** (10.1) y llama a los mismos servicios: el pedido lo crea `OrdersService.createInTx` con origen `whatsapp`, firmado por un usuario de sistema con rol `bot` (sin permisos humanos). Vuelta manual de herramientas con un máximo de 6 por turno; los parámetros se validan con el mismo zod del que sale el JSON Schema.
+154. **Seguridad del agente (16.7)**: reglas fijas en el prompt que no se pueden pisar desde la pantalla; las herramientas operan solo sobre el cliente de la conversación (identificado por el teléfono que manda Meta); no se manda CUIT ni datos de otros clientes; fotos y audios nunca llegan al modelo (van como marca `[imagen]`); un número sin cliente solo puede consultar productos y tandas.
+155. **Un turno por conversación**: lock en la conversación (`processingUntil`); los mensajes que llegan mientras tanto se procesan juntos en el turno siguiente.
+156. **Derivación a una persona**: palabras clave, la herramienta `derivar_a_humano`, error del modelo y tope mensual alcanzado (el bot avisa y deja la conversación en modo humano, no corta la atención). Apagado o fuera del modo bot, el mensaje queda sin leer para una persona.
+157. **Fuera de horario**: el mensaje configurado se manda una vez cada 12 horas por conversación.
+158. **Sin stock**: `crear_pedido` no crea el pedido si falta stock de algún renglón; el bot ofrece la cantidad disponible o avisar cuando ingrese (`restockAlerts`). Al cargar mercadería se avisa a los que esperaban esa variante.
+159. **Sobre el tope**: el pedido se crea igual (el tablero ya lo marca con el exceso) y el bot dice que queda pendiente de aprobación; aviso `order.over_limit` y webhook `customer.over_credit_limit`.
+160. **Comprobante de transferencia**: el bot registra la última foto o PDF de las últimas 48 h; queda en Cobranzas → "Transferencias por confirmar", donde se registra el cobro y se confirma (o se descarta).
+161. **Instrucciones con versiones**: guardar crea una versión; publicar la activa (una sola activa, índice único parcial). El chat de prueba usa el texto sin guardar.
+162. **Chat de prueba**: datos reales en solo lectura; `crear_pedido`, comprobantes y avisos se simulan. Límite de 30 por minuto por usuario.
+163. **Consumo**: cada llamada guarda proveedor, modelo, tokens y costo estimado con los precios de Configuración. Aviso por email al llegar al porcentaje configurado (`ai.budget`, aviso nuevo).
+
+### WhatsApp
+164. **Webhook**: HMAC-SHA256 del cuerpo crudo (`rawBody` de Nest) con el App Secret, comparado en tiempo constante; sin firma válida responde 401, no procesa nada y queda en "errores de firma recientes". Se descartan repetidos por `providerMessageId` (índice único). El GET de verificación es la única ruta que acepta claves con punto en la query (`hub.mode`). Límite de 600 por minuto.
+165. **Cola de envíos** (`whatsapp.send`): reintentos a los 30 s, 2, 10, 30 y 60 min ante errores de red, 429 o 5xx; los demás errores (fuera de ventana, sin configurar) quedan como error con el motivo. Los estados de Meta (enviado, entregado, leído, error) se reflejan en el mensaje y en el registro de envíos del comprobante.
+166. **Ventana de 24 h**: dentro, texto libre; fuera, plantilla (remitos, facturas y presupuestos van con el PDF como encabezado de la plantilla). Sin plantilla configurada el envío se rechaza con el motivo. Una persona que escribe toma la conversación automáticamente.
+167. **Avisos de estado**: confirmado y en camino (al salir la tanda) solo para pedidos que entraron por WhatsApp (`TODO(confirmar)` 10.4). Nunca hacen fallar la operación.
+168. **Teléfono**: se busca al cliente por los dígitos (Meta manda `549…`; la ficha puede tener el número con o sin el 9 y con separadores).
+169. **Fotos y PDF** recibidos se descargan a `files` (máx. 10 MB, tipo real verificado); audios y videos quedan anotados y el bot pide que lo escriban.
+170. **Secretos de Meta** cifrados como `*Enc` (no salen en `GET /settings`). El verify token lo genera el sistema si no hay uno en el `.env`.
+
+### Webhooks salientes y conservación
+171. **Webhooks salientes**: secreto propio (`whsec_…`, se muestra una sola vez), cuerpo `{ id, event, createdAt, data }`, headers `X-NED-Signature`, `X-NED-Event` y `X-NED-Delivery-Id` (el mismo en los reintentos). Reintentos a 1, 5 y 15 min, 1, 3, 6 y 13 h (~24 h). Solo https y nunca a direcciones internas (se resuelve el DNS en cada envío; sin seguir redirecciones). Se emiten después del commit; `stock.below_min` sale de un change stream de los movimientos de stock.
+172. **Conservación**: limpieza a las 04:00 (Agenda). "Abierta" = atendida por una persona o con mensajes sin leer; tampoco se tocan las que tienen un pedido nuevo, en preparación o en tanda, ni las marcadas "Conservar hasta…". Las fotos de comprobantes ya confirmados se conservan. La vista previa cuenta conversaciones, mensajes, archivos y MB antes de guardar un plazo más corto.
+
+### Interfaz y datos
+173. **WhatsApp**: lista con filtros (sin leer, bot, persona) y búsqueda; chat; panel con cliente, pedido detectado y lo que hizo el agente. En celular, lista o conversación con botón para volver. El pedido de WhatsApp en el tablero enlaza a su conversación; la ficha del cliente, a las suyas (y el admin puede borrarlas, Ley 25.326).
+174. **Configuración → Agente e integraciones** en cinco partes: Inteligencia artificial (modelos por uso, tope, precios, claves, consumo), Agente (comportamiento, instrucciones, chat de prueba), WhatsApp, Webhooks y Conservación.
+175. **Seed**: tres conversaciones de ejemplo (un pedido tomado por el bot, una consulta sin stock con su aviso de reposición y un número sin cliente derivado y sin leer) e instrucciones v1.
