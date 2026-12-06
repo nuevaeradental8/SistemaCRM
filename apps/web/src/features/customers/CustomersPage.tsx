@@ -6,6 +6,7 @@ import { SectionHeader, useFab } from '../../app/Layout';
 import { Empty } from '../../components/ui';
 import { fmtDateTime } from '../../lib/format';
 import { creditPill, useCustomer, useCustomerSummary, useCustomers, useLedger, type Customer, type CustomerFilter } from './api';
+import { CustomerOrders } from '../orders/CustomerOrders';
 import { AdjustmentModal, CreditLimitModal, CustomerModal, PaymentModal } from './Modals';
 
 const STATES: [CustomerFilter['state'] | undefined, string][] = [
@@ -183,7 +184,8 @@ function CustomerDetail({ id }: { id: string }) {
         </div>
       </section>
       <LedgerPanel c={c} />
-      <p className="sub">El historial de consumo, los pedidos y presupuestos se suman en la Etapa 4; los remitos sin facturar, en la Etapa 5.</p>
+      <CustomerOrders customerId={c.id} />
+      <p className="sub">El historial de consumo se suma en la Etapa 9; los remitos sin facturar, en la Etapa 5.</p>
       {modal === 'edit' && <CustomerModal customer={c} onClose={() => setModal(null)} />}
       {modal === 'pay' && <PaymentModal customerId={c.id} onClose={() => setModal(null)} />}
       {modal === 'adjust' && <AdjustmentModal customerId={c.id} onClose={() => setModal(null)} />}

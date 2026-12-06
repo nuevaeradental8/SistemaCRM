@@ -21,6 +21,10 @@ const CustomersPage = lazy(() => import('../features/customers/CustomersPage').t
 const CollectionsPage = lazy(() => import('../features/billing/AccountPages').then((m) => ({ default: m.CollectionsPage })));
 const AdjustmentsPage = lazy(() => import('../features/billing/AccountPages').then((m) => ({ default: m.AdjustmentsPage })));
 const SalesSettingsPage = lazy(() => import('../features/settings/SalesPage').then((m) => ({ default: m.SalesPage })));
+const OrdersPage = lazy(() => import('../features/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })));
+const MyRunPage = lazy(() => import('../features/orders/OrdersPage').then((m) => ({ default: m.MyRunPage })));
+const QuotesPage = lazy(() => import('../features/orders/QuotesPage').then((m) => ({ default: m.QuotesPage })));
+const DeliverySettingsPage = lazy(() => import('../features/settings/DeliveryPage').then((m) => ({ default: m.DeliveryPage })));
 const AuditPage = lazy(() => import('../features/settings/AuditPage').then((m) => ({ default: m.AuditPage })));
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -36,10 +40,14 @@ function RequirePermission({ perm, children }: { perm: string; children: ReactNo
   return can(perm) ? children : <Navigate to="/inicio" replace />;
 }
 
+/** El repartidor (sin confirmar pedidos) ve "Mi tanda" en lugar del tablero. */
+function OrdersRoute() {
+  const { can } = useAuth();
+  if (can('orders.confirm')) return <OrdersPage />;
+  return <Navigate to={can('orders.deliver') ? '/tandas' : '/inicio'} replace />;
+}
+
 const PLACEHOLDERS = [
-  '/pedidos',
-  '/pedidos/presupuestos',
-  '/tandas',
   '/whatsapp',
   '/mostrador',
   '/inventario/reposicion',
@@ -71,6 +79,10 @@ export function App() {
                     {PLACEHOLDERS.map((p) => (
                       <Route key={p} path={p} element={<Placeholder />} />
                     ))}
+                    <Route path="/pedidos" element={<OrdersRoute />} />
+                    <Route path="/pedidos/presupuestos" element={<RequirePermission perm="quotes.manage"><QuotesPage /></RequirePermission>} />
+                    <Route path="/pedidos/presupuestos/:id" element={<RequirePermission perm="quotes.manage"><QuotesPage /></RequirePermission>} />
+                    <Route path="/tandas" element={<RequirePermission perm="orders.deliver"><MyRunPage /></RequirePermission>} />
                     <Route path="/inventario" element={<Navigate to="/inventario/productos" replace />} />
                     <Route path="/inventario/productos" element={<ProductsPage />} />
                     <Route path="/inventario/distribuidores" element={<DistributorsPage />} />
@@ -82,6 +94,7 @@ export function App() {
                     <Route path="/configuracion" element={<Navigate to="/configuracion/negocio" replace />} />
                     <Route path="/configuracion/negocio" element={<RequirePermission perm="settings.manage"><BusinessPage /></RequirePermission>} />
                     <Route path="/configuracion/ventas" element={<RequirePermission perm="settings.manage"><SalesSettingsPage /></RequirePermission>} />
+                    <Route path="/configuracion/reparto" element={<RequirePermission perm="settings.manage"><DeliverySettingsPage /></RequirePermission>} />
                     <Route path="/configuracion/usuarios" element={<RequirePermission perm="users.manage"><UsersPage /></RequirePermission>} />
                     <Route path="/configuracion/inventario" element={<RequirePermission perm="settings.manage"><InventorySettingsPage /></RequirePermission>} />
                     <Route path="/configuracion/avisos" element={<RequirePermission perm="settings.manage"><NotificationsPage /></RequirePermission>} />

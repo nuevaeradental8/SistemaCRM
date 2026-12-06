@@ -27,7 +27,6 @@ export const SECTIONS: Section[] = [
     to: '/pedidos',
     anyOf: ['orders.create', 'orders.confirm', 'orders.deliver'],
     icon: 'pedidos',
-    stage: 4,
     tabs: [
       { to: '/pedidos', label: 'Tablero y entregas' },
       { to: '/pedidos/presupuestos', label: 'Presupuestos' },
@@ -66,6 +65,7 @@ export const SECTIONS: Section[] = [
 export const SETTINGS_TABS: Tab[] = [
   { to: '/configuracion/negocio', label: 'Negocio y comprobantes' },
   { to: '/configuracion/ventas', label: 'Ventas y cobros' },
+  { to: '/configuracion/reparto', label: 'Reparto' },
   { to: '/configuracion/usuarios', label: 'Usuarios y puestos' },
   { to: '/configuracion/inventario', label: 'Inventario' },
   { to: '/configuracion/avisos', label: 'Avisos' },
