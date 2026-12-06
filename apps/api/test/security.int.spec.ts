@@ -55,6 +55,9 @@ const PUBLIC = [
   'get /api/v1/health',
   'post /api/v1/auth/login',
   'post /api/v1/auth/refresh',
+  // Etapa 8: webhook de Meta. Público pero firmado (16.7).
+  'get /api/v1/whatsapp/webhook',
+  'post /api/v1/whatsapp/webhook',
   'post /api/v1/auth/logout', // se identifica por la cookie de refresh
   'post /api/v1/auth/password/forgot',
   'post /api/v1/auth/password/reset',

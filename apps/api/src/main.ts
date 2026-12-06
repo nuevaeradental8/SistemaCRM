@@ -7,7 +7,7 @@ import { setupApp } from './setup';
 
 async function main() {
   config(); // falla rápido si falta alguna variable
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, rawBody: true });
   setupApp(app);
   await app.listen(config().PORT);
 }

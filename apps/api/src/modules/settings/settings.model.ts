@@ -1,4 +1,6 @@
-import type { NotificationEvent, SettingsSection } from '@ned/shared';
+import type { AiProvider, NotificationEvent, SettingsSection } from '@ned/shared';
+
+type Effort = 'low' | 'medium' | 'high' | null;
 import { Schema } from 'mongoose';
 
 // 5.2 — documento único. Cada etapa suma sus secciones (Inventario en la 2, Ventas en la 3, etc.).
@@ -53,10 +55,54 @@ export const DEFAULT_SETTINGS = {
     cfIdentificationThresholdCents: null as number | null,
   },
   ai: {
-    provider: 'anthropic' as const, // TODO(confirmar): proveedor de IA y quién carga la clave
-    visionModel: 'claude-opus-5-5', // TODO(confirmar): modelo para leer comprobantes de proveedores (7.7)
-    visionTimeoutMs: 120_000,
+    // TODO(confirmar) 10.6.1: proveedor y modelo de cada uso (Anthropic, OpenAI o Gemini) y quién carga las claves.
+    models: {
+      chat: { provider: 'anthropic' as AiProvider, model: 'claude-opus-5-5', effort: 'medium' as Effort, temperature: null as number | null, maxTokens: 4_000, timeoutMs: 60_000 },
+      vision: { provider: 'anthropic' as AiProvider, model: 'claude-opus-5-5', effort: 'medium' as Effort, temperature: null as number | null, maxTokens: 16_000, timeoutMs: 120_000 },
+      fast: { provider: 'anthropic' as AiProvider, model: 'claude-haiku-5-5', effort: null as Effort, temperature: null as number | null, maxTokens: 1_000, timeoutMs: 30_000 },
+    },
+    monthlyBudgetUsd: null as number | null, // TODO(confirmar) 10.6.6: tope mensual de gasto en IA
+    alertAtPct: 80,
+    // TODO(confirmar) 10.6.6: precios vigentes por millón de tokens (solo para estimar el costo).
+    prices: [
+      { model: 'claude-opus-5-5', inputUsdPerMTok: 5, outputUsdPerMTok: 25 },
+      { model: 'claude-sonnet-5-5', inputUsdPerMTok: 3, outputUsdPerMTok: 15 },
+      { model: 'claude-haiku-5-5', inputUsdPerMTok: 1, outputUsdPerMTok: 5 },
+    ],
   },
+  agent: {
+    enabled: true,
+    // TODO(confirmar) 10.6.3: horario de atención del bot (hora Argentina). Fuera de horario responde el mensaje de abajo.
+    hours: {
+      mon: { from: '08:00', to: '20:00' },
+      tue: { from: '08:00', to: '20:00' },
+      wed: { from: '08:00', to: '20:00' },
+      thu: { from: '08:00', to: '20:00' },
+      fri: { from: '08:00', to: '20:00' },
+      sat: { from: '09:00', to: '13:00' },
+      sun: null as { from: string; to: string } | null,
+    },
+    outOfHoursMessage: '¡Hola! Ahora estamos fuera de horario. Te respondemos apenas volvamos. Si querés, dejanos tu pedido y lo cargamos.',
+    toolsEnabled: {
+      buscar_productos: true,
+      consultar_cliente: true,
+      consultar_pedido: true,
+      proximas_tandas: true,
+      crear_pedido: true,
+      registrar_comprobante_transferencia: true,
+      avisar_cuando_ingrese: true,
+      derivar_a_humano: true,
+    },
+    handoffKeywords: ['hablar con una persona', 'reclamo', 'humano'],
+  },
+  whatsapp: {
+    phoneNumberId: '', // TODO(confirmar) 15: número de WhatsApp Business y cuenta de Meta
+    wabaId: '',
+    // TODO(confirmar) 10.6.4: nombres de las plantillas aprobadas por Meta.
+    templates: { orderConfirmed: null, orderDispatched: null, documentSent: null, quoteSent: null, restockAvailable: null } as Record<string, { name: string; language: string } | null>,
+  },
+  // TODO(confirmar) 10.6.7: cuánto se guardan las conversaciones.
+  retention: { textMonths: 24 as number | null, mediaMonths: 6 as number | null, agentRunMonths: 6 as number | null, action: 'anonimizar' as 'anonimizar' | 'borrar' },
   circulo: {
     surcharges: { '1': 0, '3': 600, '6': 1400 }, // TODO(confirmar) 15.5: recargos reales (bps)
     closingDay: 25, // TODO(confirmar) 15.5: día de cierre del período
@@ -72,6 +118,7 @@ export const DEFAULT_SETTINGS = {
       rule('arca.cert_expiring', ['admin'], ['admin']),
       rule('backup.failed', ['admin'], ['admin']),
       rule('ai.key_error', ['admin'], ['admin']),
+      rule('ai.budget', ['admin'], ['admin']),
       rule('security.account_locked', ['admin'], ['admin']),
     ],
   },
@@ -124,8 +171,13 @@ export const DEFAULT_TO_CONFIRM = [
   'arca.cuit',
   'arca.pointOfSale',
   'arca.manualPointOfSale',
-  'ai.provider',
-  'ai.visionModel',
+  'ai.models',
+  'ai.monthlyBudgetUsd',
+  'ai.prices',
+  'agent.hours',
+  'whatsapp.phoneNumberId',
+  'whatsapp.templates',
+  'retention.textMonths',
   'circulo.surcharges',
   'circulo.closingDay',
   'circulo.fileFormat',

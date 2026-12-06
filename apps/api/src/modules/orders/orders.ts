@@ -28,6 +28,8 @@ import type { CustomerDoc, PaymentDoc } from '../customers/models';
 import { applyStock, assertStock } from '../inventory/stock';
 import type { ProductDoc } from '../inventory/models';
 import { SettingsService } from '../settings/settings.service';
+import { FollowupsService } from '../whatsapp/followups';
+import { WebhooksService } from '../whatsapp/webhooks.service';
 import type { SettingsData } from '../settings/settings.model';
 import { buildLines, lineView, timeAR, todayAR, whoOf, type Who } from './lines';
 import type { DeliveryRunDoc, LineItemDoc, OrderDoc } from './models';
@@ -50,7 +52,20 @@ export class OrdersService {
     @InjectConnection() private readonly conn: Connection,
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
+    private readonly webhooks: WebhooksService,
+    private readonly followups: FollowupsService,
   ) {}
+
+  /** 10.6.5: evento para webhooks salientes, después del commit. */
+  private async emit(event: 'order.created' | 'order.confirmed' | 'order.dispatched' | 'order.delivered', id: string) {
+    const o = await this.orders.findById(id).lean<OrderDoc>();
+    if (!o) return;
+    await this.webhooks.emit(event, { id, number: o.number, status: o.status, source: o.source, customerId: String(o.customerId), totalCents: o.totals.totalCents, paymentMethod: o.payment.method });
+    if (event === 'order.dispatched' && o.remitoId) {
+      const r = await this.conn.collection('remitos').findOne({ _id: o.remitoId }, { projection: { formatted: 1, totals: 1 } });
+      if (r) await this.webhooks.emit('remito.issued', { id: String(o.remitoId), number: r.formatted, orderId: id, customerId: String(o.customerId) });
+    }
+  }
 
   // ---------- lectura ----------
 
@@ -144,7 +159,7 @@ export class OrdersService {
   }
 
   /** Alta dentro de una transacción (también la usa "convertir presupuesto"). */
-  async createInTx(session: ClientSession, input: Omit<CreateInput, 'customerId'> & { customerId: string }, who: Who, extra: { previous?: LineItemDoc[]; previousDiscountPct?: number; quoteId?: Types.ObjectId } = {}) {
+  async createInTx(session: ClientSession, input: Omit<CreateInput, 'customerId'> & { customerId: string }, who: Who, extra: { previous?: LineItemDoc[]; previousDiscountPct?: number; quoteId?: Types.ObjectId; source?: 'whatsapp'; whatsappConversationId?: Types.ObjectId } = {}) {
     const s = await this.settings.get();
     const c = await this.customerFor(input.customerId, session);
     const discountPct = input.discountPct ?? 0;
@@ -156,8 +171,9 @@ export class OrdersService {
         {
           number,
           customerId: c._id,
-          source: 'manual',
+          source: extra.source ?? 'manual',
           status: 'nuevo',
+          whatsappConversationId: extra.whatsappConversationId ?? null,
           items,
           discountPct,
           totals,
@@ -165,7 +181,7 @@ export class OrdersService {
           quoteId: extra.quoteId ?? null,
           repeatOfOrderId: repeatOf,
           deliveryNote: input.deliveryNote ?? '',
-          events: [{ at: new Date(), userId: new Types.ObjectId(who.userId), type: 'created', data: extra.quoteId ? { quoteId: extra.quoteId } : repeatOf ? { repeatOf } : undefined }],
+          events: [{ at: new Date(), userId: new Types.ObjectId(who.userId), type: 'created', data: extra.quoteId ? { quoteId: extra.quoteId } : repeatOf ? { repeatOf } : extra.source ? { source: extra.source } : undefined }],
           createdBy: who.userId,
           updatedBy: who.userId,
         },
@@ -178,6 +194,7 @@ export class OrdersService {
 
   async create(input: CreateInput, who: Who) {
     const o = await withTransaction(this.conn, (session) => this.createInTx(session, input, who));
+    await this.emit('order.created', String(o._id));
     return this.get(String(o._id));
   }
 
@@ -244,7 +261,9 @@ export class OrdersService {
       await this.save(session, o, set, who, 'confirmed', input.switchToTransfer ? { switchedToTransfer: true } : undefined);
       await this.audit.record(who, { action: 'order.confirm', entity: 'order', entityId: id, details: { number: o.number, totalCents: o.totals.totalCents } }, session);
     });
-    // 6.1.6: el aviso por WhatsApp al cliente se encola acá cuando exista el módulo (Etapa 8).
+    // 6.1.6: aviso por WhatsApp al cliente (después del commit; nunca hace fallar la confirmación).
+    await this.followups.orderConfirmed(id);
+    await this.emit('order.confirmed', id);
     return this.get(id);
   }
 
@@ -317,6 +336,7 @@ export class OrdersService {
       );
       await this.audit.record(who, { action: 'order.dispatch', entity: 'order', entityId: id, details: { number: o.number, run: `${run.date} ${run.windowFrom}–${run.windowTo}` } }, session);
     });
+    await this.emit('order.dispatched', id);
     return this.get(id);
   }
 
@@ -362,6 +382,7 @@ export class OrdersService {
       await this.save(session, o, set, who, 'delivered', { time, receivedBy: input.receivedBy ?? '', compliance, lateMinutes });
       await this.audit.record(who, { action: 'order.deliver', entity: 'order', entityId: id, details: { number: o.number, time, compliance } }, session);
     });
+    await this.emit('order.delivered', id);
     return this.get(id);
   }
 

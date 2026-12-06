@@ -46,7 +46,7 @@ async function main() {
   const { MailService } = await import('../src/modules/mail/mail.service');
   const { hashSecret } = await import('../src/modules/auth/password');
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'], bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'], bufferLogs: true, rawBody: true });
   setupApp(app);
   app.get(MailService).outbox = []; // los emails quedan en memoria
   const conn = app.get<Connection>(getConnectionToken());

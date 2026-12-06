@@ -12,6 +12,7 @@ import { withTransaction } from '../../common/transaction';
 import { Zod } from '../../common/validation';
 import { AuditService, type Actor } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
+import { WebhooksService } from '../whatsapp/webhooks.service';
 import { creditExceeded, idempotent, postLedger } from './ledger';
 import type { ChargeDoc, CustomerDoc, PaymentDoc } from './models';
 
@@ -33,6 +34,7 @@ export class AccountService {
     @InjectConnection() private readonly conn: Connection,
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   private async customer(id: string, session: ClientSession) {
@@ -43,8 +45,14 @@ export class AccountService {
   }
 
   /** Cobro "a cuenta" (Etapa 3). La imputación a remitos y pedidos se suma en la Etapa 5. */
-  register(input: PaymentInput, who: Who, key?: string) {
+  async register(input: PaymentInput, who: Who, key?: string) {
     if (input.date && input.date > todayAR()) throw new AppError('VALIDATION_ERROR', 400, 'La fecha del cobro no puede ser futura');
+    const r = await this.registerTx(input, who, key);
+    await this.webhooks.emit('payment.registered', { id: r.id, number: r.number, customerId: input.customerId, amountCents: input.amountCents, method: input.method });
+    return r;
+  }
+
+  private registerTx(input: PaymentInput, who: Who, key?: string) {
     return idempotent(this.conn, who.userId, key, async (session) => {
       const c = await this.customer(input.customerId, session);
       const number = num('RC', await nextNumber(this.conn, 'receipt', session), 5);
