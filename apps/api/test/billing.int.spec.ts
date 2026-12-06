@@ -22,7 +22,7 @@ beforeAll(async () => {
   admin = await loginAs(t, 'admin');
   ventas = await loginAs(t, 'ventas');
   deposito = await loginAs(t, 'deposito');
-  cajero = await loginAs(t, 'ventas', { name: 'Caja' });
+  cajero = await loginAs(t, 'ventas', { name: 'Cajero' });
 });
 afterAll(() => t.close());
 
@@ -202,6 +202,8 @@ describe('ventas en curso y en pausa', () => {
 
 describe('caja del día', () => {
   it('separa local y pedidos, filtra por usuario y no suma lo vendido a cuenta corriente', async () => {
+    // Usuario propio: los otros tests venden con `cajero` (la venta por la última unidad la gana cualquiera de los dos).
+    const cajero = await loginAs(t, 'ventas', { name: 'Caja' });
     const p = await product([20], 10_000);
     const c = await customer();
     await reauth(t, admin.token);
