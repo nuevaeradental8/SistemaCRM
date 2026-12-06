@@ -117,3 +117,33 @@ Decisiones que no están en la especificación o que la interpretan. Cada una di
 ### Interfaz
 79. **Celular**: la lista de clientes y la ficha son pantallas separadas (`/clientes` y `/clientes/:id`); en escritorio, dos columnas. En las tarjetas del libro se ocultan "Debe" o "Haber" vacíos.
 80. **Cobranzas** muestra "Clientes con saldo" en lugar de los pendientes por pedido y medio hasta la Etapa 5. **Factura manual y ajustes** tiene solo el movimiento manual y su historial; facturar remitos y la factura manual llegan en las Etapas 5 y 6.
+
+## Etapa 4 — Pedidos, presupuestos y tandas
+
+### Acordadas con el cliente / responsable
+81. **Remito y cuenta corriente.** Pasar a tanda todavía no emite remito ni asienta la venta (eso es de la Etapa 5). El cobro contra reembolso al entregar crea el `payment` (cobro, entra a caja, origen "pedidos", imputado al pedido) **sin asiento** en el libro: así el saldo nunca queda a favor por un cobro sin su débito. En la Etapa 5 el remito asienta la venta y el cobro asienta su crédito, en la misma transacción. Anular uno de estos cobros no genera contraasiento.
+82. **Entregas sin conexión** (12.4.6): no se hacen. Sin señal, las acciones que escriben siguen deshabilitadas. Revisar si el reparto lo pide.
+83. **Descuento sobre el umbral o precio bajo costo**: permiso nuevo `lines.priceOverrideUnlimited` (solo admin). `lines.priceOverride` (admin y ventas) alcanza para bajar precios o descontar hasta `limits.maxDiscountPct`. El descuento efectivo se calcula contra el precio de lista del renglón, sumando el precio cambiado, el descuento del renglón y el general. Solo se controla lo que cambió en esa edición.
+84. **Enviar presupuesto**: en esta etapa se registra a mano ("Enviado por WhatsApp/email", `sends.status = 'manual'`) y pasa a "enviado". El PDF y el email llegan en la Etapa 5; WhatsApp, en la 8.
+85. **Vencimiento de presupuestos al leer**, antes de cada lista y cada acción. El job diario se suma cuando entre Agenda (Etapa 6). Resuelve la decisión 24: queda solo `documents.quoteFooter`; `quotes.footerText` sale del esquema.
+
+### Pedidos y presupuestos
+86. **Precio fijado**: un renglón que ya estaba conserva precio, IVA y precio de lista de referencia aunque la lista cambie. Un renglón nuevo, o uno al que se le cambia el precio, toma como referencia la lista vigente. Convertir un presupuesto parte de sus renglones (con sus precios); repetir un pedido toma los precios de hoy.
+87. **Volver atrás de a un paso** (`POST /orders/:id/revert`, `orders.confirm`): en tanda → en preparación (sale de la tanda); en preparación → nuevo (repone stock y borra la autorización de tope). **Anular** pide `orders.edit` y motivo, y repone el stock si estaba descontado. Ambos se rechazan si hay remito (para la Etapa 5).
+88. **Confirmar**: primero informa *todos* los faltantes (`INSUFFICIENT_STOCK` con el detalle) y después descuenta con `applyStock`, todo en una transacción. Un pedido nuevo sin stock se puede cargar igual (como en la demo). "Pasar a transferencia" desde el aviso de tope pide `orders.edit`.
+89. **Consumidor final** y clientes inactivos no pueden tener pedidos ni presupuestos. Círculo solo para socios, en 1, 3 o 6 cuotas; el recargo se calcula al facturar (Etapa 6).
+90. **Concurrencia**: `version` manual en pedidos, presupuestos y tandas; cada escritura va condicionada a la versión y al estado. Dos conversiones simultáneas de un presupuesto crean un solo pedido.
+91. **Tablero**: muestra lo abierto y lo entregado en los últimos 7 días. Las ventas de mostrador (`source: 'pos'`) no aparecen.
+
+### Tandas y entregas
+92. **`deliveryRuns.date` es texto `YYYY-MM-DD`** (día en hora Argentina), para que no cambie de día por la zona horaria.
+93. **Cupo**: cuenta los pedidos en tanda y entregados. "En tanda →" toma la primera tanda futura que no salió y tiene cupo; elegir una tanda a mano no controla el cupo (7.3: "o la elegida por el usuario"). A una tanda que ya salió no se suman pedidos. Una tanda con pedidos no se borra.
+94. **Quién ve las tandas**: con `orders.dispatch` (admin, ventas, depósito) se ven todas; con solo `orders.deliver` (reparto), las propias. La lectura (`GET /delivery-runs`, `/:id`) no lleva `@RequirePermission` porque es "cualquiera de los dos": lo resuelve el servicio (403 sin ninguno, 404 para tandas ajenas) y está en la lista cerrada del test de seguridad. Salida y entrega también se limitan a sus tandas para el rol reparto.
+95. **Entrega**: la hora es del día en que se registra (una tanda se puede entregar antes o después de su fecha). Cumplimiento: antes de la franja, en franja (hasta `lateToleranceMin` después del fin) o fuera de franja con los minutos de demora. Entregar no exige haber registrado la salida.
+96. **Repartidores**: usuarios activos (no admin) que pueden registrar entregas, también depósito (Hernán en la demo). Para el repartidor, "Pedidos" lleva a "Mi tanda" (`/tandas`).
+
+### Interfaz y datos
+97. **`/settings/public` suma** los medios de pago para pedidos, el descuento máximo, si se permite vender bajo costo, la validez por defecto de presupuestos y la sección Reparto: los usan el editor y la carga de tandas, que no son solo de admin.
+98. **Ficha del cliente**: suma "Pedidos y presupuestos" con "Repetir". El historial de consumo es de la Etapa 9 (sección 13).
+99. **Avisos por WhatsApp** al confirmar, despachar y salir la tanda (6.1.6, 6.3.3, 7.3): quedan marcados en el código para la Etapa 8.
+100. **Seed**: suma un repartidor de ejemplo (Cristian, rol reparto), pedidos en todos los estados (los confirmados descuentan stock con movimiento), 3 tandas próximas más 2 pasadas con las entregas registradas, y 6 presupuestos (uno vencido y uno enviado con precios viejos). El servidor de E2E duplica el vencido, uno por perfil de Playwright.
