@@ -307,6 +307,8 @@ describe('Configuración → Agente e integraciones (10.6)', () => {
       expect(all).not.toContain(s);
       expect(JSON.stringify(await t.conn.collection('settings').findOne({ _id: 'main' as never }))).not.toContain(s);
     }
+    // Tampoco el valor cifrado: los campos *Enc no salen de la API.
+    expect(JSON.stringify(responses[0]!.body)).not.toMatch(/Enc"|"iv"|"tag"/);
     expect(responses[1]!.body.keys.anthropic).toMatchObject({ hasKey: true, last4: 'ABCD' });
     expect(responses[2]!.body.accessToken).toMatchObject({ set: true, last4: '9999' });
     // Con el App Secret nuevo, la firma vieja (del simulador) ya no sirve.

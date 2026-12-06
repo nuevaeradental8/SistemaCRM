@@ -32,7 +32,7 @@ import { MetaClient, MetaError, type OutgoingMessage } from './meta';
 import type { ConversationDoc, MediaDoc, MessageDoc, WhatsappStateDoc } from './models';
 
 type Who = { userId: string; ip?: string };
-type Secret = { enc: EncryptedField; last4: string; setAt: Date; setBy: string | null };
+type Secret = { valueEnc: EncryptedField; last4: string; setAt: Date; setBy: string | null };
 type WaSecrets = { accessToken?: Secret; appSecret?: Secret; verifyToken?: string };
 
 const digits = (s: string) => s.replace(/\D/g, '');
@@ -86,7 +86,7 @@ export class WhatsappService implements OnModuleInit {
   /** Los del .env son solo el valor inicial: si hay uno guardado en la base, manda ese. */
   private async appSecret() {
     const s = await this.secrets();
-    return s.appSecret ? decryptField(s.appSecret.enc) : (config().WHATSAPP_APP_SECRET ?? null);
+    return s.appSecret ? decryptField(s.appSecret.valueEnc) : (config().WHATSAPP_APP_SECRET ?? null);
   }
 
   async verifyToken() {
@@ -103,14 +103,14 @@ export class WhatsappService implements OnModuleInit {
   /** Cliente de Meta, o null si WhatsApp todavía no está configurado. */
   async client(): Promise<MetaClient | null> {
     const s = await this.secrets();
-    const token = s.accessToken ? decryptField(s.accessToken.enc) : (config().WHATSAPP_TOKEN ?? null);
+    const token = s.accessToken ? decryptField(s.accessToken.valueEnc) : (config().WHATSAPP_TOKEN ?? null);
     const phoneId = (await this.settings.get()).whatsapp.phoneNumberId || config().WHATSAPP_PHONE_NUMBER_ID || '';
     return token && phoneId ? new MetaClient(token, phoneId) : null;
   }
 
   async setSecrets(input: z.infer<typeof whatsappSecretsSchema>, who: Who) {
     const set: Record<string, unknown> = {};
-    const mk = (v: string): Secret => ({ enc: encryptField(v), last4: v.slice(-4), setAt: new Date(), setBy: who.userId });
+    const mk = (v: string): Secret => ({ valueEnc: encryptField(v), last4: v.slice(-4), setAt: new Date(), setBy: who.userId });
     if (input.accessToken) set['whatsappSecrets.accessToken'] = mk(input.accessToken);
     if (input.appSecret) set['whatsappSecrets.appSecret'] = mk(input.appSecret);
     await this.conn.collection('settings').updateOne({ _id: 'main' as never }, { $set: set, $inc: { version: 1 } });
@@ -186,8 +186,9 @@ export class WhatsappService implements OnModuleInit {
 
   private async findCustomer(waId: string) {
     const d = normPhone(waId);
-    const tail = d.slice(-8);
-    const candidates = await this.customers.find({ phone: op({ $exists: true }), active: true, system: op({ $ne: true }), searchText: op({ $regex: tail }) }, { phone: 1 }).lean<CustomerDoc[]>();
+    // Los últimos 8 dígitos, con cualquier separador en el medio (el teléfono puede estar guardado con espacios o guiones).
+    const tail = d.slice(-8).split('').join('\\D*');
+    const candidates = await this.customers.find({ phone: op({ $regex: `${tail}$` }), active: true, system: op({ $ne: true }) }, { phone: 1 }).lean<CustomerDoc[]>();
     return candidates.find((c) => normPhone(c.phone ?? '') === d) ?? null;
   }
 

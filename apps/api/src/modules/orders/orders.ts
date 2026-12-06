@@ -125,6 +125,7 @@ export class OrdersService {
         creditOverride: o.creditOverride,
         credit,
         quoteId: o.quoteId ? String(o.quoteId) : null,
+        conversationId: o.whatsappConversationId ? String(o.whatsappConversationId) : null,
         repeatOfOrderId: o.repeatOfOrderId ? String(o.repeatOfOrderId) : null,
         deliveryNote: o.deliveryNote,
         delivery: { ...o.delivery, runId: o.delivery?.runId ? String(o.delivery.runId) : null, paymentId: o.delivery?.paymentId ? String(o.delivery.paymentId) : null },

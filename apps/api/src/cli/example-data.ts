@@ -637,3 +637,119 @@ export async function seedPurchasing(conn: Connection, userId: Types.ObjectId | 
   });
   return { created: true };
 }
+
+/**
+ * WhatsApp de ejemplo (Etapa 8): un pedido tomado por el bot (el P- de Valeria Sosa), una consulta sin stock con su
+ * aviso de reposición y un número desconocido derivado a una persona, sin leer. Instrucciones del agente, versión 1.
+ */
+export async function seedWhatsapp(conn: Connection) {
+  const Convs = conn.collection('whatsappConversations');
+  if (await Convs.findOne({ example: true })) return { created: false };
+  const { formatARS } = await import('@ned/shared');
+  const { DEFAULT_INSTRUCTIONS } = await import('../modules/whatsapp/agent.service');
+  const Msgs = conn.collection('whatsappMessages');
+  const customer = async (key: string) => (await conn.model('Customer').findOne({ example: true, name: EXAMPLE_CUSTOMERS.find((c) => c.key === key)!.name }).lean()) as unknown as { _id: Types.ObjectId; name: string; phone: string };
+  const ago = (min: number) => new Date(Date.now() - min * 60_000);
+  const conv = async (data: { phone: string; profileName: string; customerId: Types.ObjectId | null; status: string; unread: number; msgs: { dir: 'in' | 'out' | 'system'; body: string; min: number; kind?: string; tools?: string[] }[] }) => {
+    const last = data.msgs.at(-1)!;
+    const lastIn = [...data.msgs].reverse().find((m) => m.dir === 'in')!;
+    const { insertedId } = await Convs.insertOne({
+      phone: data.phone,
+      profileName: data.profileName,
+      customerId: data.customerId,
+      status: data.status,
+      assignedUserId: null,
+      lastMessageAt: ago(last.min),
+      lastCustomerMessageAt: ago(lastIn.min),
+      lastPreview: data.msgs.filter((m) => m.dir !== 'system').at(-1)!.body.slice(0, 120),
+      unread: data.unread,
+      processingUntil: null,
+      keepUntil: null,
+      anonymizedAt: null,
+      example: true,
+      createdAt: ago(data.msgs[0]!.min),
+      updatedAt: ago(last.min),
+    });
+    let n = 0;
+    await Msgs.insertMany(
+      data.msgs.map((m) => ({
+        conversationId: insertedId,
+        direction: m.dir,
+        author: m.dir === 'in' ? 'cliente' : m.dir === 'out' ? 'bot' : 'sistema',
+        kind: m.kind ?? 'text',
+        body: m.body,
+        media: null,
+        providerMessageId: m.dir === 'system' ? null : `wamid.ejemplo.${String(insertedId)}.${++n}`,
+        at: ago(m.min),
+        userId: null,
+        handled: true,
+        status: m.dir === 'in' ? 'recibido' : m.dir === 'out' ? 'leido' : 'recibido',
+        attempts: m.dir === 'out' ? 1 : 0,
+        error: '',
+        templateName: null,
+        ref: null,
+        agentRun: m.tools ? { provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 2_400, outputTokens: 180, toolCalls: m.tools.map((name) => ({ name, input: {}, output: '', ms: 120 })), ms: 4_200 } : null,
+        mediaPurgedAt: null,
+      })),
+    );
+    return insertedId;
+  };
+  const digits = (p: string) => p.replace(/\D/g, '');
+
+  // 1. Pedido tomado por el bot: el pedido nuevo de Valeria Sosa que entró por WhatsApp.
+  const c01 = await customer('C01');
+  const order = (await conn.model('Order').findOne({ customerId: c01._id, source: 'whatsapp', status: 'nuevo' }).lean()) as unknown as { _id: Types.ObjectId; number: string; totals: { totalCents: number } } | null;
+  const a = await conv({
+    phone: digits(c01.phone),
+    profileName: 'Valeria Sosa',
+    customerId: c01._id,
+    status: 'bot',
+    unread: 0,
+    msgs: [
+      { dir: 'in', body: 'Hola! Necesito 3 resinas Z350 A2 y 2 cajas de guantes S, por transferencia. Si pueden, a la tarde.', min: 95 },
+      { dir: 'out', body: `¡Hola Valeria! Cargué el pedido ${order?.number ?? ''} por ${order ? formatARS(order.totals.totalCents) : ''} con IVA, por transferencia, con la nota "Entregar a la tarde". Una persona del equipo lo confirma y te avisamos.`, min: 94, tools: ['buscar_productos', 'buscar_productos', 'crear_pedido'] },
+      { dir: 'in', body: 'Genial, gracias!', min: 90 },
+      { dir: 'out', body: '¡De nada! Cualquier cosa escribime por acá.', min: 90, tools: [] },
+    ],
+  });
+  if (order) await conn.collection('orders').updateOne({ _id: order._id }, { $set: { whatsappConversationId: a } });
+
+  // 2. Consulta sin stock: el bot ofrece avisar y anota el aviso de reposición.
+  const c06 = await customer('C06');
+  const b = await conv({
+    phone: digits(c06.phone),
+    profileName: 'Esteban Ruiz',
+    customerId: c06._id,
+    status: 'bot',
+    unread: 0,
+    msgs: [
+      { dir: 'in', body: '¿Tienen guantes de nitrilo talle XL?', min: 300 },
+      { dir: 'out', body: 'Los guantes de nitrilo sin polvo talle XL están sin stock en este momento. ¿Querés que te avise por acá cuando ingresen?', min: 299, tools: ['buscar_productos'] },
+      { dir: 'in', body: 'Sí, avisame porfa', min: 280 },
+      { dir: 'out', body: 'Listo, te avisamos por acá cuando ingresen los guantes de nitrilo XL.', min: 280, tools: ['avisar_cuando_ingrese'] },
+    ],
+  });
+  const gloves = (await conn.model('Product').findOne({ example: true, sku: 'GUA-NIT-100' }).lean()) as unknown as { _id: Types.ObjectId; variants: { _id: Types.ObjectId; name: string }[] } | null;
+  const xl = gloves?.variants.find((v) => v.name === 'XL');
+  if (gloves && xl) await conn.collection('restockAlerts').insertOne({ customerId: c06._id, productId: gloves._id, variantId: xl._id, conversationId: b, status: 'pendiente', notifiedAt: null, createdAt: ago(280), example: true });
+
+  // 3. Número sin cliente: derivado a una persona, sin leer.
+  await conv({
+    phone: '5492234567890',
+    profileName: 'Laura (Consultorio Batán)',
+    customerId: null,
+    status: 'humano',
+    unread: 2,
+    msgs: [
+      { dir: 'in', body: 'Hola, ¿hacen envíos a Batán? Quería abrir cuenta.', min: 25 },
+      { dir: 'out', body: '¡Hola! Para abrir una cuenta te paso con una persona del equipo, en un rato te responde.', min: 24, tools: ['derivar_a_humano'] },
+      { dir: 'system', body: 'Derivada a una persona: número sin cliente que quiere abrir cuenta', min: 24, kind: 'handoff' },
+      { dir: 'in', body: 'Dale, gracias. Somos dos odontólogas.', min: 20 },
+    ],
+  });
+
+  if (!(await conn.collection('agentInstructionVersions').findOne({ active: true }))) {
+    await conn.collection('agentInstructionVersions').insertOne({ text: DEFAULT_INSTRUCTIONS, active: true, createdBy: null, createdAt: new Date() });
+  }
+  return { created: true };
+}
