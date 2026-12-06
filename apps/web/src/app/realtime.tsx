@@ -21,6 +21,10 @@ const QUERIES_BY_ENTITY: Record<string, string[][]> = {
   distributor: [['distributors'], ['products']],
   stockMovement: [['stockMovement']],
   priceChange: [['priceChange']],
+  customer: [['customers'], ['customer'], ['customers-summary']],
+  ledgerEntry: [['ledger'], ['customers'], ['customer'], ['customers-summary']],
+  payment: [['payments'], ['adjustments']],
+  charge: [['adjustments']],
 };
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {

@@ -17,6 +17,10 @@ const NotificationsPage = lazy(() => import('../features/settings/NotificationsP
 const ProductsPage = lazy(() => import('../features/inventory/ProductsPage').then((m) => ({ default: m.ProductsPage })));
 const DistributorsPage = lazy(() => import('../features/inventory/DistributorsPage').then((m) => ({ default: m.DistributorsPage })));
 const InventorySettingsPage = lazy(() => import('../features/settings/InventoryPage').then((m) => ({ default: m.InventoryPage })));
+const CustomersPage = lazy(() => import('../features/customers/CustomersPage').then((m) => ({ default: m.CustomersPage })));
+const CollectionsPage = lazy(() => import('../features/billing/AccountPages').then((m) => ({ default: m.CollectionsPage })));
+const AdjustmentsPage = lazy(() => import('../features/billing/AccountPages').then((m) => ({ default: m.AdjustmentsPage })));
+const SalesSettingsPage = lazy(() => import('../features/settings/SalesPage').then((m) => ({ default: m.SalesPage })));
 const AuditPage = lazy(() => import('../features/settings/AuditPage').then((m) => ({ default: m.AuditPage })));
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -40,9 +44,6 @@ const PLACEHOLDERS = [
   '/mostrador',
   '/inventario/reposicion',
   '/facturacion/remitos',
-  '/facturacion/manual',
-  '/facturacion/cobranzas',
-  '/clientes',
 ];
 
 export function App() {
@@ -73,9 +74,14 @@ export function App() {
                     <Route path="/inventario" element={<Navigate to="/inventario/productos" replace />} />
                     <Route path="/inventario/productos" element={<ProductsPage />} />
                     <Route path="/inventario/distribuidores" element={<DistributorsPage />} />
+                    <Route path="/clientes" element={<RequirePermission perm="customers.view"><CustomersPage /></RequirePermission>} />
+                    <Route path="/clientes/:id" element={<RequirePermission perm="customers.view"><CustomersPage /></RequirePermission>} />
+                    <Route path="/facturacion/cobranzas" element={<RequirePermission perm="payments.register"><CollectionsPage /></RequirePermission>} />
+                    <Route path="/facturacion/manual" element={<RequirePermission perm="account.adjust"><AdjustmentsPage /></RequirePermission>} />
                     <Route path="/cuenta" element={<AccountPage />} />
                     <Route path="/configuracion" element={<Navigate to="/configuracion/negocio" replace />} />
                     <Route path="/configuracion/negocio" element={<RequirePermission perm="settings.manage"><BusinessPage /></RequirePermission>} />
+                    <Route path="/configuracion/ventas" element={<RequirePermission perm="settings.manage"><SalesSettingsPage /></RequirePermission>} />
                     <Route path="/configuracion/usuarios" element={<RequirePermission perm="users.manage"><UsersPage /></RequirePermission>} />
                     <Route path="/configuracion/inventario" element={<RequirePermission perm="settings.manage"><InventorySettingsPage /></RequirePermission>} />
                     <Route path="/configuracion/avisos" element={<RequirePermission perm="settings.manage"><NotificationsPage /></RequirePermission>} />

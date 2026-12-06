@@ -17,11 +17,14 @@ export interface Settings {
   notifications: { rules: { event: string; inApp: string[]; email: string[] }[] };
   security: { idleLogoutHours: number; screenLockMinutes: number };
   inventory: { defaultMinPerVariant: number; replenishmentFactor: number; strictStock: boolean; barcodeScanner: { suffix: 'Enter' | 'Tab'; minLength: number } };
+  sales: { paymentMethods: { key: string; label: string; active: boolean; channels: ('mostrador' | 'pedido')[] }[]; defaultVatRate: number; priceRounding: number; allowBelowCost: boolean };
+  credit: { defaultTermDays: number; defaultLimitCents: number; overLimitPolicy: 'autorizar' | 'bloquear'; overdueGraceDays: number };
+  limits: { maxDiscountPct: number };
   counters: Record<'quote' | 'return' | 'po' | 'remito', number>;
   devices: { id: string; name: string; registeredAt: string; registeredBy: string }[];
 }
 
-export type SectionKey = 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'notifications' | 'security';
+export type SectionKey = 'sales' | 'credit' | 'limits' | 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'notifications' | 'security';
 
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<UserRow[]>('/users') });

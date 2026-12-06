@@ -36,7 +36,7 @@ export function HomePage() {
   const quick = QUICK.filter((q) => can(perms, SECTIONS.find((s) => s.id === q.section)!.anyOf));
   return (
     <>
-      <SectionHeader title="Inicio" sub="Lo que hay que atender hoy y accesos rápidos a las tareas de todos los días." />
+      <SectionHeader title="Inicio" />
       {quick.length > 0 && (
         <div className="quick">
           {quick.map((q) => (

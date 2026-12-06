@@ -92,7 +92,6 @@ export function ProductsPage() {
     <>
       <SectionHeader
         title="Inventario"
-        sub="Productos con variantes, distribuidor y mínimos de reposición. Los precios son sin IVA."
         tabs={TABS}
         actions={
           <div className="row">

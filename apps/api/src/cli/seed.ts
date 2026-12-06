@@ -5,7 +5,7 @@ import { hashSecret } from '../modules/auth/password';
 import { ensureSettings } from '../modules/settings/settings.service';
 import type { SettingsData } from '../modules/settings/settings.model';
 import type { Types } from 'mongoose';
-import { seedInventory } from './example-data';
+import { seedCustomers, seedInventory } from './example-data';
 import { connect, run } from './db';
 
 const USERS = [
@@ -41,6 +41,8 @@ void run(async () => {
   const marina = await Users.findOne({ email: 'marina@ejemplo.test' }, { _id: 1 }).lean<{ _id: Types.ObjectId }>();
   const inv = await seedInventory(conn, marina?._id ?? null);
   console.log(inv.created ? '✓ Inventario: 4 distribuidores y 8 productos con variantes' : '· Inventario de ejemplo ya cargado');
+  const cus = await seedCustomers(conn, marina?._id ?? null);
+  console.log(cus.created ? '✓ Clientes: 6 de ejemplo con movimientos de cuenta corriente' : '· Clientes de ejemplo ya cargados');
   console.log('\nContraseña: SEED_PASSWORD del .env · PIN: SEED_PIN del .env');
   await conn.close();
 });

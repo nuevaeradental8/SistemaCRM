@@ -26,7 +26,6 @@ export function DistributorsPage() {
     <>
       <SectionHeader
         title="Inventario"
-        sub="Condiciones de cada distribuidor y qué productos provee."
         tabs={TABS}
         actions={
           can('purchasing.manage') && (

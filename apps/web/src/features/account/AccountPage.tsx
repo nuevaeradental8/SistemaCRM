@@ -23,7 +23,7 @@ export function AccountPage() {
   if (!me) return null;
   return (
     <>
-      <SectionHeader title="Mi cuenta" sub="Tu contraseña, tu PIN y los equipos donde tenés la sesión abierta." />
+      <SectionHeader title="Mi cuenta" />
       <div className="stack">
         <section className="panel">
           <div className="panel-h">

@@ -200,7 +200,11 @@ export async function ensureSettings(model: Model<SettingsData>) {
   );
   // Las secciones que suma cada etapa se agregan con su valor por defecto en bases ya existentes.
   for (const [key, value] of Object.entries({ ...DEFAULT_SETTINGS, catalogLists: DEFAULT_CATALOG_LISTS })) {
-    await model.updateOne({ _id: 'main', [key]: op({ $exists: false }) }, { $set: { [key]: value } });
+    const pending = DEFAULT_TO_CONFIRM.filter((k) => k.startsWith(`${key}.`));
+    await model.updateOne(
+      { _id: 'main', [key]: op({ $exists: false }) },
+      { $set: { [key]: value }, ...(pending.length && { $addToSet: { toConfirm: { $each: pending } } }) },
+    );
   }
 }
 

@@ -36,13 +36,12 @@ export const ACCENT_LABELS: Record<UiAccent, [string, string]> = {
 };
 
 /** Encabezado de sección con pestañas (en celular las pestañas son chips deslizables). */
-export function SectionHeader({ title, sub, tabs, actions }: { title: string; sub?: string; tabs?: Tab[]; actions?: ReactNode }) {
+export function SectionHeader({ title, tabs, actions }: { title: string; tabs?: Tab[]; actions?: ReactNode }) {
   return (
     <>
       <div className="head sechead">
         <div>
           <h1>{title}</h1>
-          {sub && <p className="sub">{sub}</p>}
         </div>
         {actions}
       </div>
