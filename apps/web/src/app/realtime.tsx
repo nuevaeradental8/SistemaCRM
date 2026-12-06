@@ -28,7 +28,9 @@ const QUERIES_BY_ENTITY: Record<string, string[][]> = {
   order: [['orders'], ['delivery-runs'], ['quotes'], ['customer'], ['cash-register']],
   quote: [['quotes']],
   deliveryRun: [['delivery-runs'], ['orders']],
-  remito: [['remitos'], ['remito'], ['orders']],
+  remito: [['remitos'], ['remito'], ['orders'], ['pending-remitos']],
+  invoice: [['invoices'], ['invoice'], ['remitos'], ['remito'], ['pending-remitos'], ['ledger'], ['customer'], ['customers']],
+  circuloInstallment: [['circulo']],
   // La venta en curso no se invalida (se pisaría lo que se está cargando): solo la lista de pausadas.
   posDraft: [['pos-paused']],
 };

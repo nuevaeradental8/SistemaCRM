@@ -28,6 +28,7 @@ export interface PublicSettings {
   posPaymentMethods: { key: string; label: string }[];
   barcodeScanner: { suffix: string; minLength: number };
   cfIdentificationThresholdCents: number | null;
+  circuloSurcharges: Record<string, number>;
 }
 
 export interface DeliverySettings {

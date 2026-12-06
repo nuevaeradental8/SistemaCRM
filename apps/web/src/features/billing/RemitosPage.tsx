@@ -10,12 +10,14 @@ import { api, downloadPdf } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { fmtDay } from '../orders/api';
 import { REMITO_PILL, useRemito, useRemitos, type Remito } from './api';
+import { DocsToggle, InvoiceRemitoModal } from './InvoicesPage';
 
 const TABS = SECTIONS.find((s) => s.id === 'facturacion')!.tabs;
 const STATES = [
   ['', 'Todos'],
   ['pendiente', 'Sin decidir'],
   ['solo_remito', 'Solo remito'],
+  ['facturado', 'Facturados'],
   ['anulado', 'Anulados'],
 ] as const;
 
@@ -38,6 +40,7 @@ export function RemitosPage() {
   return (
     <>
       <SectionHeader title="Facturación y cobros" tabs={TABS} />
+      <DocsToggle current="remitos" />
       <div className={`remitos${id ? ' has-sel' : ''}`}>
         <section className="panel rem-list">
           <div className="panel-b stack" style={{ gap: 10 }}>
@@ -97,6 +100,7 @@ function RemitoDetail({ id }: { id: string }) {
   const r = useRemito(id).data;
   const [sending, setSending] = useState(false);
   const [voiding, setVoiding] = useState(false);
+  const [invoicing, setInvoicing] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!r) return <div className="panel panel-b muted">Cargando…</div>;
   const [cls, label] = REMITO_PILL[r.state];
@@ -159,11 +163,16 @@ function RemitoDetail({ id }: { id: string }) {
             {r.state === 'pendiente' ? (
               <>
                 <span>
-                  <b>¿Se factura?</b> Si no, queda como remito. La factura electrónica se emite desde acá cuando esté ARCA.
+                  <b>¿Pasar a factura electrónica?</b> Se emite en ARCA con los mismos productos e importes, o queda como remito.
                 </span>
-                <button className="btn sm" onClick={() => decide('solo_remito')} disabled={busy} data-write>
-                  Dejar como remito
-                </button>
+                <span className="row" style={{ gap: 6 }}>
+                  <button className="btn sm pri" onClick={() => setInvoicing(true)} disabled={busy} data-write>
+                    Pasar a factura
+                  </button>
+                  <button className="btn sm" onClick={() => decide('solo_remito')} disabled={busy} data-write>
+                    Dejar como remito
+                  </button>
+                </span>
               </>
             ) : (
               <>
@@ -175,6 +184,11 @@ function RemitoDetail({ id }: { id: string }) {
                 </button>
               </>
             )}
+          </div>
+        )}
+        {r.invoiceId && can('invoices.issue') && (
+          <div className="banner info" style={{ margin: 0 }}>
+            Facturado · <Link to={`/facturacion/facturas/${r.invoiceId}`}>Ver factura</Link>
           </div>
         )}
         <div className="kv">
@@ -250,6 +264,7 @@ function RemitoDetail({ id }: { id: string }) {
       </div>
       {sending && <SendModal r={r} onClose={() => setSending(false)} onSent={refresh} />}
       {voiding && <VoidRemitoModal r={r} onClose={() => setVoiding(false)} onDone={refresh} />}
+      {invoicing && <InvoiceRemitoModal r={r} onClose={() => setInvoicing(false)} />}
     </section>
   );
 }

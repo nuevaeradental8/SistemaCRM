@@ -64,6 +64,7 @@ export const SECTIONS: Section[] = [
 // 7.11: cada etapa suma su pestaña (Inventario en la 2, Ventas en la 3, Reparto en la 4, ARCA en la 6, Agente en la 8, Datos en la 10).
 export const SETTINGS_TABS: Tab[] = [
   { to: '/configuracion/negocio', label: 'Negocio y comprobantes' },
+  { to: '/configuracion/arca', label: 'ARCA' },
   { to: '/configuracion/ventas', label: 'Ventas y cobros' },
   { to: '/configuracion/reparto', label: 'Reparto' },
   { to: '/configuracion/usuarios', label: 'Usuarios y puestos' },

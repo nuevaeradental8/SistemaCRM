@@ -7,7 +7,7 @@ import { vatLabel } from '../inventory/api';
 import { SettingsNotice } from './BusinessPage';
 import { SettingsCard, ToConfirm, useSectionForm, useSettings, type Settings } from './common';
 
-/** 7.11 Configuración → Ventas y cobros. El Círculo (cuotas y recargos) se suma en la Etapa 6. */
+/** 7.11 Configuración → Ventas y cobros, con el Círculo Odontológico. */
 export function SalesPage() {
   const { data } = useSettings();
   return (
@@ -19,7 +19,7 @@ export function SalesPage() {
           <CreditCard s={data} />
           <PaymentMethodsCard s={data} />
           <SalesCard s={data} />
-          <PosCard s={data} />
+          <CirculoCard s={data} />
         </div>
       )}
     </>
@@ -146,30 +146,28 @@ function SalesCard({ s }: { s: Settings }) {
   );
 }
 
-/** Mostrador (5.7): monto desde el cual se identifica al consumidor final. Se guarda en la sección ARCA (🔒). */
-function PosCard({ s }: { s: Settings }) {
-  const f = useSectionForm('arca', s.arca);
+/** 7.11.3 Círculo Odontológico: recargo por cuotas, día de cierre y formato del archivo (TODO(confirmar) 15.5). */
+function CirculoCard({ s }: { s: Settings }) {
+  const f = useSectionForm('circulo', s.circulo);
   const v = f.value!;
-  const [text, setText] = useState(v.cfIdentificationThresholdCents === null ? '' : String(v.cfIdentificationThresholdCents / 100));
-  const cents = text.trim() === '' ? null : parseARS(text);
+  const tc = (k: string) => s.toConfirm.includes(`circulo.${k}`);
   return (
-    <SettingsCard title="Mostrador" locked historyOf="arca" onSubmit={f.save} saving={f.saving} error={f.error} dirty={f.isDirty} onReset={f.reset}>
-      <Field
-        label={<>Identificar al consumidor final desde (ARS) <ToConfirm show={s.toConfirm.includes('arca.cfIdentificationThresholdCents')} /></>}
-        hint={text.trim() === '' ? 'Sin definir: no se piden nombre ni DNI. Confirmá el monto vigente de ARCA con el contador.' : cents !== null ? `Las ventas a consumidor final de más de ${formatARS(cents)} piden nombre y DNI.` : undefined}
-        error={text.trim() !== '' && cents === null ? 'Monto inválido' : null}
-      >
-        <input
-          type="text"
-          inputMode="decimal"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            const c = e.target.value.trim() === '' ? null : parseARS(e.target.value);
-            if (c === null ? e.target.value.trim() === '' : c >= 0) f.set('cfIdentificationThresholdCents', c);
-          }}
-        />
-      </Field>
+    <SettingsCard title="Círculo Odontológico" historyOf="circulo" onSubmit={f.save} saving={f.saving} error={f.error} dirty={f.isDirty} onReset={f.reset}>
+      <div className="formgrid">
+        {(['1', '3', '6'] as const).map((n) => (
+          <Field key={n} label={<>Recargo en {n} cuota{n === '1' ? '' : 's'} (%) {n === '1' && <ToConfirm show={tc('surcharges')} />}</>}>
+            <input type="number" inputMode="decimal" min={0} max={100} step={0.5} value={v.surcharges[n] / 100} onChange={(e) => f.set('surcharges', { ...v.surcharges, [n]: Math.round(Number(e.target.value) * 100) })} />
+          </Field>
+        ))}
+        <Field label={<>Día de cierre del período <ToConfirm show={tc('closingDay')} /></>} hint="Lo facturado después de este día va a la liquidación del mes siguiente.">
+          <input type="number" inputMode="numeric" min={1} max={28} value={v.closingDay} onChange={(e) => f.set('closingDay', Number(e.target.value))} />
+        </Field>
+        <Field label={<>Formato del archivo de liquidación <ToConfirm show={tc('fileFormat')} /></>}>
+          <select value={v.fileFormat} onChange={(e) => f.set('fileFormat', e.target.value as 'v1')}>
+            <option value="v1">v1 · ancho fijo (a confirmar con el Círculo)</option>
+          </select>
+        </Field>
+      </div>
     </SettingsCard>
   );
 }
