@@ -8,6 +8,7 @@ import { api, downloadPdf } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { useDistributors } from '../inventory/api';
 import { usePublicSettings } from '../orders/api';
+import { useRestockAlerts } from '../whatsapp/api';
 import { GoodsReceiptModal } from './GoodsReceiptModal';
 import { orderText, poStatusPill, useGoodsReceipts, usePurchaseOrders, usePurchasingRefresh, useReplenishment, waLink, type PurchaseOrder, type Replenishment } from './api';
 
@@ -63,6 +64,7 @@ export function ReplenishmentPage() {
           <div className="v num">{s?.units ?? '—'}</div>
         </div>
       </div>
+      {can('purchasing.manage') && <WaitingCustomers />}
       <section className="panel" style={{ marginBottom: 16 }}>
         <div className="panel-b formgrid">
           <Field label="Distribuidor">
@@ -503,6 +505,44 @@ function ReceiptsPanel() {
           </table>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Clientes que pidieron por WhatsApp que les avisemos cuando ingrese algo sin stock (10.3). Se avisa solo al cargar mercadería. */
+function WaitingCustomers() {
+  const toast = useToast();
+  const alerts = useRestockAlerts();
+  if (!alerts.data?.length) return null;
+  const cancel = async (id: string) => {
+    try {
+      await api(`/restock-alerts/${id}/cancel`, { method: 'POST' });
+      await alerts.refetch();
+      toast('Aviso cancelado');
+    } catch (e) {
+      toast(errorText(e), true);
+    }
+  };
+  return (
+    <section className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel-h">
+        <h2>Clientes esperando</h2>
+        <span className="pill p-info">{alerts.data.length}</span>
+      </div>
+      <div className="panel-b stack" style={{ gap: 6 }}>
+        <p className="sub" style={{ margin: 0 }}>Al cargar la mercadería, el sistema les avisa por WhatsApp.</p>
+        {alerts.data.map((a) => (
+          <div key={a.id} className="row" style={{ justifyContent: 'space-between', gap: 8, borderBottom: '1px solid var(--line)', paddingBottom: 6 }}>
+            <span>
+              <b>{a.customer?.name ?? '—'}</b> espera {a.product?.name} <span className="mono">{a.variant?.name}</span>
+              <span className="sub2"> · desde {fmtDateTime(a.createdAt).split(' ')[0]}</span>
+            </span>
+            <button className="btn sm" onClick={() => void cancel(a.id)} data-write>
+              Cancelar aviso
+            </button>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

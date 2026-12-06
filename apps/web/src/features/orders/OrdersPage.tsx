@@ -166,7 +166,15 @@ function OrderCard({ o, onEdit, onRepeat }: { o: Order; onEdit: () => void; onRe
         <span className="mono" style={{ fontWeight: 600 }}>
           {o.number}
         </span>
-        <span className={`pill ${o.source === 'whatsapp' ? 'p-ok' : 'p-info'}`}>{o.source === 'whatsapp' ? 'WhatsApp' : 'Manual'}</span>
+        {o.source === 'whatsapp' && o.conversationId && can('whatsapp.reply') ? (
+          <Link className="pill p-ok" to={`/whatsapp/${o.conversationId}`} title="Ver la conversación">
+            WhatsApp
+          </Link>
+        ) : (
+          <span className={`pill ${o.source === 'whatsapp' ? 'p-ok' : 'p-info'}`} title={o.source === 'whatsapp' && !o.conversationId ? 'Conversación eliminada por antigüedad' : undefined}>
+            {o.source === 'whatsapp' ? 'WhatsApp' : 'Manual'}
+          </span>
+        )}
       </div>
       <div className="who">{o.customer?.name}</div>
       {(o.quoteId || o.repeatOfOrderId) && (

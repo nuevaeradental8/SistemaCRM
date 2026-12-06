@@ -223,11 +223,11 @@ export function CreditLimitModal({ customer, onClose }: { customer: Customer; on
 
 // ---------- Cobro ----------
 
-export function PaymentModal({ customerId, onClose }: { customerId?: string; onClose: () => void }) {
+export function PaymentModal({ customerId, onClose, onSaved, amountCents, reference }: { customerId?: string; onClose: () => void; onSaved?: (paymentId: string) => void | Promise<void>; amountCents?: number; reference?: string }) {
   const toast = useToast();
   const refresh = useAccountRefresh();
   const [key, setKey] = useState(newKey);
-  const [f, setF] = useState({ customerId: customerId ?? '', amount: '', method: 'transferencia', reference: '', date: todayAR() });
+  const [f, setF] = useState({ customerId: customerId ?? '', amount: amountCents ? String(amountCents / 100).replace('.', ',') : '', method: 'transferencia', reference: reference ?? '', date: todayAR() });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const list = useCustomers({});
@@ -239,7 +239,7 @@ export function PaymentModal({ customerId, onClose }: { customerId?: string; onC
     setError(null);
     setBusy(true);
     try {
-      const r = await api<{ number: string; balanceAfterCents: number }>('/payments', {
+      const r = await api<{ id: string; number: string; balanceAfterCents: number }>('/payments', {
         method: 'POST',
         headers: { 'Idempotency-Key': key },
         body: { customerId: f.customerId, amountCents: cents, method: f.method, reference: f.reference, ...(f.date !== todayAR() && { date: f.date }) },
@@ -247,6 +247,7 @@ export function PaymentModal({ customerId, onClose }: { customerId?: string; onC
       await refresh();
       toast(`Cobro ${r.number} de ${formatARS(cents)} registrado · saldo ${formatARS(r.balanceAfterCents)}`);
       setKey(newKey());
+      await onSaved?.(r.id);
       onClose();
     } catch (err) {
       setError(errorText(err));

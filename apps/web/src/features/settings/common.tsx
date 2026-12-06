@@ -1,3 +1,4 @@
+import type { AgentSettings, AiModelConfig, AiUse, RetentionSettings, TemplateKind } from '@ned/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, Modal, useToast } from '../../components/ui';
@@ -15,7 +16,10 @@ export interface Settings {
   quotes: { defaultValidityDays: number };
   remito: { pointOfSale: number; mode: 'interno' | 'cai'; cai?: string; caiExpiry?: string };
   arca: { mode: 'webservice' | 'manual'; env: 'homologacion' | 'produccion'; cuit: string; pointOfSale: number; manualPointOfSale: number; cfIdentificationThresholdCents: number | null };
-  ai: { provider: 'anthropic'; visionModel: string; visionTimeoutMs: number };
+  ai: { models: Record<AiUse, AiModelConfig>; monthlyBudgetUsd: number | null; alertAtPct: number; prices: { model: string; inputUsdPerMTok: number; outputUsdPerMTok: number }[] };
+  agent: AgentSettings;
+  whatsapp: { phoneNumberId: string; wabaId: string; templates: Record<TemplateKind, { name: string; language: string } | null> };
+  retention: RetentionSettings;
   circulo: { surcharges: { '1': number; '3': number; '6': number }; closingDay: number; fileFormat: 'v1' };
   notifications: { rules: { event: string; inApp: string[]; email: string[] }[] };
   security: { idleLogoutHours: number; screenLockMinutes: number };
@@ -28,7 +32,7 @@ export interface Settings {
   devices: { id: string; name: string; registeredAt: string; registeredBy: string }[];
 }
 
-export type SectionKey = 'sales' | 'credit' | 'limits' | 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'arca' | 'circulo' | 'ai' | 'notifications' | 'security' | 'delivery';
+export type SectionKey = 'sales' | 'credit' | 'limits' | 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'arca' | 'circulo' | 'ai' | 'agent' | 'whatsapp' | 'retention' | 'notifications' | 'security' | 'delivery';
 
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<UserRow[]>('/users') });

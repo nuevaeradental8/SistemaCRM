@@ -7,7 +7,7 @@ import { SectionHeader } from '../../app/Layout';
 import { SECTIONS } from '../../app/nav';
 import { Empty, errorText, Field, Modal, useToast } from '../../components/ui';
 import { api, downloadPdf } from '../../lib/api';
-import { fmtDateTime } from '../../lib/format';
+import { fmtDateTime, sendLabel } from '../../lib/format';
 import { fmtDay } from '../orders/api';
 import { REMITO_PILL, useRemito, useRemitos, type Remito } from './api';
 import { DocsToggle, InvoiceRemitoModal } from './InvoicesPage';
@@ -247,7 +247,7 @@ function RemitoDetail({ id }: { id: string }) {
           <div className="sub2">
             Envíos:{' '}
             {r.sends
-              .map((s) => `${s.channel === 'email' ? `email a ${s.to}` : 'WhatsApp (registrado a mano)'} · ${fmtDateTime(s.at)}${s.userName ? ` · ${s.userName}` : ''}`)
+              .map((s) => `${sendLabel(s)} · ${fmtDateTime(s.at)}${s.userName ? ` · ${s.userName}` : ''}`)
               .join(' — ')}
           </div>
         )}

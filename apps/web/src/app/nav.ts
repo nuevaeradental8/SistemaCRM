@@ -32,7 +32,7 @@ export const SECTIONS: Section[] = [
       { to: '/pedidos/presupuestos', label: 'Presupuestos' },
     ],
   },
-  { id: 'whatsapp', label: 'WhatsApp', to: '/whatsapp', anyOf: ['whatsapp.reply'], stage: 8, tabs: [{ to: '/whatsapp', label: 'Conversaciones' }] },
+  { id: 'whatsapp', label: 'WhatsApp', to: '/whatsapp', anyOf: ['whatsapp.reply'], tabs: [{ to: '/whatsapp', label: 'Conversaciones' }] },
   { id: 'mostrador', label: 'Mostrador', to: '/mostrador', anyOf: ['pos.sell'], icon: 'mostrador', stage: 5, tabs: [{ to: '/mostrador', label: 'Venta y caja' }] },
   {
     id: 'inventario',
