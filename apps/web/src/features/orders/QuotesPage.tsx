@@ -5,7 +5,7 @@ import { useAuth } from '../../app/auth';
 import { SectionHeader, useFab } from '../../app/Layout';
 import { SECTIONS } from '../../app/nav';
 import { Empty, errorText, useToast } from '../../components/ui';
-import { api } from '../../lib/api';
+import { api, downloadPdf } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { fmtDay, STATUS_PILL, useOrdersRefresh, useQuotes, type Draft, type Quote } from './api';
 import { OrderEditor } from './Editor';
@@ -163,10 +163,13 @@ function QuoteDetail({ id, quotes, onEdit }: { id: string; quotes: Quote[]; onEd
             </span>
           </div>
           <div className="row">
+            <button className="btn sm" onClick={() => downloadPdf(`/quotes/${q.id}/pdf`).catch((e) => toast(errorText(e), true))}>
+              PDF
+            </button>
             {q.status === 'borrador' && (
               <>
                 <B onClick={() => void act('send', { ...v, channel: 'whatsapp' }, `${q.number} marcado como enviado por WhatsApp`)}>Enviado por WhatsApp</B>
-                <B onClick={() => void act('send', { ...v, channel: 'email' }, `${q.number} marcado como enviado por email`)}>Enviado por email</B>
+                <B onClick={() => void act('send', { ...v, channel: 'email' }, `${q.number} enviado por email con el PDF`)}>Enviar por email</B>
               </>
             )}
             {q.status === 'enviado' && (

@@ -232,6 +232,7 @@ function CreditBox({ c, pct, onLimit }: { c: Customer; pct: number; onLimit?: ()
 }
 
 function LedgerPanel({ c }: { c: Customer }) {
+  const { can } = useAuth();
   const [page, setPage] = useState(1);
   const q = useLedger(c.id, page);
   const rows = q.data?.items ?? [];
@@ -266,7 +267,15 @@ function LedgerPanel({ c }: { c: Customer }) {
                     {fmtDate(r.docDate ?? r.at)}
                   </td>
                   <td data-label="Comprobante" className="mono">
-                    {ledgerTypeLabel(r.type)} {r.refNumber}
+                    {r.refType === 'remito' && r.refId && can('orders.dispatch') ? (
+                      <Link to={`/facturacion/remitos/${r.refId}`}>
+                        {ledgerTypeLabel(r.type)} {r.refNumber}
+                      </Link>
+                    ) : (
+                      <>
+                        {ledgerTypeLabel(r.type)} {r.refNumber}
+                      </>
+                    )}
                   </td>
                   <td data-label="Detalle" className="muted">
                     {r.description}

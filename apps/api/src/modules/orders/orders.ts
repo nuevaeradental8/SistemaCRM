@@ -15,20 +15,21 @@ import {
 import type { Request } from 'express';
 import { isValidObjectId, Types, type ClientSession, type Connection, type Model } from 'mongoose';
 import type { z } from 'zod';
-import { Auth, clientIp, RequirePermission, type AuthContext } from '../../common/auth-context';
+import { Auth, RequirePermission, type AuthContext } from '../../common/auth-context';
 import { nextNumber } from '../../common/counters';
 import { op } from '../../common/db';
 import { AppError, forbidden, notFound } from '../../common/errors';
 import { withTransaction } from '../../common/transaction';
 import { Zod } from '../../common/validation';
 import { AuditService } from '../audit/audit.service';
-import { creditExceeded } from '../customers/ledger';
+import { creditExceeded, postLedger } from '../customers/ledger';
+import { issueRemito } from '../billing/remitos';
 import type { CustomerDoc, PaymentDoc } from '../customers/models';
-import { applyStock } from '../inventory/stock';
+import { applyStock, assertStock } from '../inventory/stock';
 import type { ProductDoc } from '../inventory/models';
 import { SettingsService } from '../settings/settings.service';
 import type { SettingsData } from '../settings/settings.model';
-import { buildLines, lineView, timeAR, todayAR, type Who } from './lines';
+import { buildLines, lineView, timeAR, todayAR, whoOf, type Who } from './lines';
 import type { DeliveryRunDoc, LineItemDoc, OrderDoc } from './models';
 
 type CreateInput = z.infer<typeof orderCreateSchema>;
@@ -114,6 +115,7 @@ export class OrdersService {
         delivery: { ...o.delivery, runId: o.delivery?.runId ? String(o.delivery.runId) : null, paymentId: o.delivery?.paymentId ? String(o.delivery.paymentId) : null },
         run: run ? { id: String(run._id), date: run.date, windowFrom: run.windowFrom, windowTo: run.windowTo, departedAt: run.departedAt } : null,
         cancelled: o.cancelled,
+        remitoId: o.remitoId ? String(o.remitoId) : null,
         createdAt: o.createdAt,
         version: o.version,
       };
@@ -235,7 +237,7 @@ export class OrdersService {
       }
 
       // 6.1.3: todo o nada. Primero el detalle completo de faltantes; después el descuento atómico condicionado.
-      await this.assertStock(session, o.items);
+      await assertStock(this.conn, session, o.items);
       for (const l of o.items) {
         await applyStock(this.conn, session, { productId: l.productId, variantId: l.variantId, qty: -l.qty, reason: 'order_confirmed', refType: 'order', refId: String(o._id), note: o.number, userId: who.userId });
       }
@@ -244,22 +246,6 @@ export class OrdersService {
     });
     // 6.1.6: el aviso por WhatsApp al cliente se encola acá cuando exista el módulo (Etapa 8).
     return this.get(id);
-  }
-
-  private async assertStock(session: ClientSession, items: LineItemDoc[]) {
-    const products = await (this.conn.model('Product') as Model<ProductDoc>)
-      .find({ _id: op({ $in: items.map((l) => l.productId) }) }, { name: 1, sku: 1, variants: 1 })
-      .session(session)
-      .lean<ProductDoc[]>();
-    const missing = items.flatMap((l) => {
-      const p = products.find((x) => x._id.equals(l.productId));
-      const v = p?.variants.find((x) => x._id.equals(l.variantId));
-      const available = v?.stock ?? 0;
-      return available < l.qty ? [{ sku: l.sku, name: l.name, variant: l.variantName, requested: l.qty, available }] : [];
-    });
-    if (missing.length) {
-      throw new AppError('INSUFFICIENT_STOCK', 409, `No hay stock suficiente: ${missing.map((m) => `${m.name} ${m.variant} (pide ${m.requested}, hay ${m.available})`).join('; ')}.`, missing);
-    }
   }
 
   private async restock(session: ClientSession, o: OrderDoc, who: Who) {
@@ -311,16 +297,25 @@ export class OrdersService {
       const run = input.runId ? await this.runs.findById(input.runId).session(session).lean<DeliveryRunDoc>() : await this.firstRunWithRoom(session);
       if (!run) throw new AppError('VALIDATION_ERROR', 400, input.runId ? 'No existe esa tanda.' : 'No hay tandas con cupo. Creá una tanda nueva.');
       if (run.departedAt) throw badState('Esa tanda ya salió. Elegí otra.');
+      const set: Record<string, unknown> = { status: 'en_tanda', 'delivery.runId': run._id, 'delivery.windowFrom': run.windowFrom, 'delivery.windowTo': run.windowTo, 'delivery.departedAt': null };
+      // 6.3.2: el remito se emite al pasar a tanda, en la misma transacción. Mover de tanda conserva el remito.
+      if (!o.remitoId) {
+        const c = await this.customers.findById(o.customerId).session(session).lean<CustomerDoc>();
+        if (!c) throw notFound('No existe el cliente del pedido');
+        const [y, m, d] = run.date.split('-');
+        // El tope ya se controló al confirmar (6.1.2): el remito no lo vuelve a exigir.
+        const r = await issueRemito(this.conn, session, { order: o, customer: c, settings: await this.settings.get(), delivery: `Tanda ${d}/${m}/${y} ${run.windowFrom}–${run.windowTo}`, who, limit: 'skip' });
+        set.remitoId = r.remitoId;
+      }
       await this.save(
         session,
         o,
-        { status: 'en_tanda', 'delivery.runId': run._id, 'delivery.windowFrom': run.windowFrom, 'delivery.windowTo': run.windowTo, 'delivery.departedAt': null },
+        set,
         who,
         o.status === 'en_tanda' ? 'moved' : 'dispatched',
         { runId: run._id, date: run.date, window: `${run.windowFrom}–${run.windowTo}` },
       );
       await this.audit.record(who, { action: 'order.dispatch', entity: 'order', entityId: id, details: { number: o.number, run: `${run.date} ${run.windowFrom}–${run.windowTo}` } }, session);
-      // 6.3.2: la emisión del remito se suma acá, en la misma transacción, en la Etapa 5.
     });
     return this.get(id);
   }
@@ -371,14 +366,26 @@ export class OrdersService {
   }
 
   /**
-   * Cobro contra reembolso: `payment` que entra a la caja del día con origen "pedidos", imputado al pedido.
-   * Sin asiento en la cuenta corriente: en la Etapa 4 todavía no hay remito ni débito de la venta (decisión 81).
-   * En la Etapa 5 el remito asienta la venta y este cobro asienta su crédito, en la misma transacción.
+   * Cobro contra reembolso: `payment` que entra a la caja del día con origen "pedidos", imputado al pedido y al remito,
+   * con su asiento de crédito en la cuenta corriente (el remito ya asentó la venta). Un pedido sin remito
+   * (anterior a la Etapa 5) no asienta, para no dejar saldo a favor (decisión 81).
    */
   private async collect(session: ClientSession, o: OrderDoc, method: 'efectivo' | 'transferencia', who: Who, run: DeliveryRunDoc) {
     const driver = run.driverUserId ? await this.conn.model('User').findById(run.driverUserId, { name: 1 }).session(session).lean<{ name: string }>() : null;
     const _id = new Types.ObjectId();
     const number = `RC-${String(await nextNumber(this.conn, 'receipt', session)).padStart(5, '0')}`;
+    const entry = o.remitoId
+      ? await postLedger(this.conn, session, {
+          customerId: o.customerId,
+          type: 'cobro',
+          creditCents: o.totals.totalCents,
+          refType: 'payment',
+          refId: _id,
+          refNumber: number,
+          description: `Cobro ${number} · contra reembolso ${o.number}`,
+          userId: who.userId,
+        })
+      : null;
     await (this.conn.model('Payment') as Model<PaymentDoc>).create(
       [
         {
@@ -390,11 +397,11 @@ export class OrdersService {
           kind: 'cobro',
           method,
           reference: `Contra reembolso ${o.number} · cobrado en tanda${driver ? ` · ${driver.name}` : ''}`,
-          allocations: [{ orderId: o._id, amountCents: o.totals.totalCents }],
+          allocations: [{ orderId: o._id, ...(o.remitoId && { remitoId: o.remitoId }), amountCents: o.totals.totalCents }],
           origin: 'pedidos',
           cashRegister: true,
           userId: new Types.ObjectId(who.userId),
-          ledgerEntryId: null,
+          ledgerEntryId: entry?.entry._id ?? null,
         },
       ],
       { session },
@@ -421,7 +428,7 @@ export class OrdersService {
   }
 }
 
-export const whoOf = (a: AuthContext, req: Request): Who => ({ userId: a.userId, ip: clientIp(req), name: a.name, role: a.role, permissions: a.permissions });
+export { whoOf };
 
 @Controller('orders')
 export class OrdersController {

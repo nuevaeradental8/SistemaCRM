@@ -26,10 +26,24 @@ const Ctx = createContext<() => void>(() => {});
 /** Abre la consulta de precio desde cualquier pantalla. */
 export const usePriceLookup = () => useContext(Ctx);
 
+export type LookupHit = Hit;
+type AddFn = ((h: Hit) => void) | null;
+const AddCtx = createContext<(fn: AddFn) => void>(() => {});
+/** 7.6: en mostrador, la consulta permite "Agregar a la venta". La pantalla registra a dónde se agrega. */
+export function useAddFromLookup(fn: AddFn) {
+  const set = useContext(AddCtx);
+  useEffect(() => {
+    set(fn);
+    return () => set(null);
+  }, [fn, set]);
+}
+
 /** 7.6 Consultar precio: botón del menú y tecla F2 en escritorio, lupa en celular. No modifica lo que está en curso. */
 export function PriceLookupProvider({ children }: { children: ReactNode }) {
   const { status, locked } = useAuth();
   const [open, setOpen] = useState(false);
+  const [add, setAdd] = useState<{ fn: AddFn }>({ fn: null });
+  const registerAdd = useCallback((fn: AddFn) => setAdd({ fn }), []);
   const show = useCallback(() => setOpen(true), []);
   useEffect(() => {
     if (status !== 'authed' || locked) return;
@@ -44,13 +58,15 @@ export function PriceLookupProvider({ children }: { children: ReactNode }) {
   }, [status, locked]);
   return (
     <Ctx.Provider value={show}>
-      {children}
-      {open && <PriceLookupModal onClose={() => setOpen(false)} />}
+      <AddCtx.Provider value={registerAdd}>
+        {children}
+        {open && <PriceLookupModal onClose={() => setOpen(false)} onAdd={add.fn} />}
+      </AddCtx.Provider>
     </Ctx.Provider>
   );
 }
 
-function PriceLookupModal({ onClose }: { onClose: () => void }) {
+function PriceLookupModal({ onClose, onAdd }: { onClose: () => void; onAdd: AddFn }) {
   const [q, setQ] = useState('');
   const [scan, setScan] = useState(false);
   const term = useDeferredValue(q.trim());
@@ -100,6 +116,7 @@ function PriceLookupModal({ onClose }: { onClose: () => void }) {
                 <th className="r">Stock</th>
                 <th className="r">Precio lista</th>
                 <th className="r">Con IVA</th>
+                {onAdd && <th />}
               </tr>
             </thead>
             <tbody>
@@ -125,6 +142,13 @@ function PriceLookupModal({ onClose }: { onClose: () => void }) {
                   <td data-label="Con IVA" className="r num muted">
                     {formatARS(h.priceWithVatCents)}
                   </td>
+                  {onAdd && (
+                    <td className="r full">
+                      <button className="btn sm pri" disabled={h.stock === 0} onClick={() => (onAdd(h), onClose())} aria-label={`Agregar ${h.name} ${h.variant} a la venta`}>
+                        Agregar a la venta
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

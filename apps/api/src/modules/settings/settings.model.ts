@@ -42,6 +42,8 @@ export const DEFAULT_SETTINGS = {
   },
   quotes: { defaultValidityDays: 7 },
   remito: { pointOfSale: 3 /* TODO(confirmar) 15.1 */, mode: 'interno' /* TODO(confirmar) 15.2 */, cai: '', caiExpiry: '' },
+  // TODO(confirmar) 15.3: monto desde el cual ARCA exige identificar al consumidor final. null = sin definir (no se exige).
+  arca: { cfIdentificationThresholdCents: null as number | null },
   notifications: {
     rules: [
       rule('order.whatsapp_new', ['admin', 'ventas'], []),
@@ -99,6 +101,7 @@ export const DEFAULT_TO_CONFIRM = [
   'business.address',
   'remito.pointOfSale',
   'remito.mode',
+  'arca.cfIdentificationThresholdCents',
   'credit.defaultTermDays',
   'limits.maxDiscountPct',
   'delivery.slots',

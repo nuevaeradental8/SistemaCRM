@@ -164,7 +164,14 @@ export const quoteUpdateSchema = z
   })
   .strict();
 
-export const quoteSendSchema = z.object({ channel: z.enum(['whatsapp', 'email']), version: z.number().int().min(0) }).strict();
+export const quoteSendSchema = z
+  .object({
+    channel: z.enum(['whatsapp', 'email']),
+    /** Email: destinatario (si no, el del cliente). Sale con el PDF adjunto. */
+    to: z.string().trim().toLowerCase().email('Email inválido').max(254).optional(),
+    version: z.number().int().min(0),
+  })
+  .strict();
 export const quoteRefreshSchema = z.object({ validityDays: z.number().int().min(1).max(365).optional(), version: z.number().int().min(0) }).strict();
 export const quoteConvertSchema = orderUpdateSchema.extend({ quoteVersion: z.number().int().min(0) }).omit({ version: true }).strict();
 export const quoteFilterSchema = z

@@ -5,3 +5,4 @@ export * from './schemas';
 export * from './inventory';
 export * from './customers';
 export * from './sales';
+export * from './pos';

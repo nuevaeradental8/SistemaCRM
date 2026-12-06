@@ -106,6 +106,14 @@ export const remitoSchema = z
   })
   .strict();
 
+/**
+ * ARCA (7.11.2). En la Etapa 5 solo el monto desde el cual se identifica al consumidor final (5.7);
+ * el resto de la pestaña llega con la Etapa 6. null = todavía sin definir: no se exige.
+ */
+export const arcaSettingsSchema = z
+  .object({ cfIdentificationThresholdCents: z.number().int().min(0).max(100_000_000_000).nullable() })
+  .strict();
+
 export const NOTIFICATION_EVENTS = [
   ['order.whatsapp_new', 'Pedido nuevo por WhatsApp'],
   ['order.over_limit', 'Pedido sobre el tope de cuenta corriente'],
@@ -154,12 +162,13 @@ export const SETTINGS_SECTIONS = {
   documents: documentsSchema,
   quotes: quotesSchema,
   remito: remitoSchema,
+  arca: arcaSettingsSchema,
   notifications: notificationsSchema,
   security: securitySchema,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 /** Secciones que piden reconfirmar la contraseña (🔒 en 7.11). */
-export const SENSITIVE_SECTIONS: readonly SettingsSection[] = ['business', 'remito'];
+export const SENSITIVE_SECTIONS: readonly SettingsSection[] = ['business', 'remito', 'arca'];
 
 /** Contadores editables desde Configuración (solo avanzan). */
 export const ADVANCEABLE_COUNTERS = ['quote', 'return', 'po', 'remito'] as const;

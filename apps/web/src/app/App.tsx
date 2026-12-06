@@ -25,6 +25,8 @@ const OrdersPage = lazy(() => import('../features/orders/OrdersPage').then((m) =
 const MyRunPage = lazy(() => import('../features/orders/OrdersPage').then((m) => ({ default: m.MyRunPage })));
 const QuotesPage = lazy(() => import('../features/orders/QuotesPage').then((m) => ({ default: m.QuotesPage })));
 const DeliverySettingsPage = lazy(() => import('../features/settings/DeliveryPage').then((m) => ({ default: m.DeliveryPage })));
+const PosPage = lazy(() => import('../features/pos/PosPage').then((m) => ({ default: m.PosPage })));
+const RemitosPage = lazy(() => import('../features/billing/RemitosPage').then((m) => ({ default: m.RemitosPage })));
 const AuditPage = lazy(() => import('../features/settings/AuditPage').then((m) => ({ default: m.AuditPage })));
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -49,9 +51,7 @@ function OrdersRoute() {
 
 const PLACEHOLDERS = [
   '/whatsapp',
-  '/mostrador',
   '/inventario/reposicion',
-  '/facturacion/remitos',
 ];
 
 export function App() {
@@ -88,6 +88,9 @@ export function App() {
                     <Route path="/inventario/distribuidores" element={<DistributorsPage />} />
                     <Route path="/clientes" element={<RequirePermission perm="customers.view"><CustomersPage /></RequirePermission>} />
                     <Route path="/clientes/:id" element={<RequirePermission perm="customers.view"><CustomersPage /></RequirePermission>} />
+                    <Route path="/mostrador" element={<RequirePermission perm="pos.sell"><PosPage /></RequirePermission>} />
+                    <Route path="/facturacion/remitos" element={<RequirePermission perm="orders.dispatch"><RemitosPage /></RequirePermission>} />
+                    <Route path="/facturacion/remitos/:id" element={<RequirePermission perm="orders.dispatch"><RemitosPage /></RequirePermission>} />
                     <Route path="/facturacion/cobranzas" element={<RequirePermission perm="payments.register"><CollectionsPage /></RequirePermission>} />
                     <Route path="/facturacion/manual" element={<RequirePermission perm="account.adjust"><AdjustmentsPage /></RequirePermission>} />
                     <Route path="/cuenta" element={<AccountPage />} />

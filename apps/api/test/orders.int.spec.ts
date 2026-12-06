@@ -241,11 +241,15 @@ describe('tandas y entregas', () => {
     expect(rb.body).toMatchObject({ status: 'en_tanda', run: expect.objectContaining({ id: second.id, windowFrom: '15:00' }) });
     const moved = await api(ventas.token).post(`/orders/${a.id}/dispatch`, { version: ra.body.version, runId: second.id });
     expect(moved.body.run.id).toBe(second.id);
+    // Mover de tanda conserva el remito; volver a preparación pide anular el remito (6.2, decisión 103).
+    expect(moved.body.remitoId).toBe(ra.body.remitoId);
+    expect(await t.conn.collection('remitos').countDocuments({ orderIds: new Types.ObjectId(a.id) })).toBe(1);
     const back = await api(ventas.token).post(`/orders/${a.id}/revert`, { version: moved.body.version });
-    expect(back.body).toMatchObject({ status: 'preparando', run: null });
+    expect(back.status).toBe(409);
+    expect(back.body.code).toBe('INVALID_STATE_TRANSITION');
   });
 
-  it('salida, entrega con cumplimiento y cobro contra reembolso que entra a caja sin tocar la cuenta corriente', async () => {
+  it('salida, entrega con cumplimiento y cobro contra reembolso que entra a caja y cancela la venta del remito', async () => {
     const r = await run({ driverUserId: cristian.id });
     const o = await prepared({ payment: { method: 'contra_reembolso' } });
     await api(ventas.token).post(`/orders/${o.id}/dispatch`, { version: o.version, runId: r.id });
@@ -266,8 +270,13 @@ describe('tandas y entregas', () => {
     const dayAR = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(d);
     expect(dayAR(new Date(del.body.delivery.deliveredAt))).toBe(dayAR(new Date()));
     const pay = await t.conn.collection('payments').findOne({ _id: new Types.ObjectId(del.body.delivery.paymentId) });
-    expect(pay).toMatchObject({ kind: 'cobro', method: 'efectivo', amountCents: 12_100, origin: 'pedidos', cashRegister: true, ledgerEntryId: null });
-    expect(await t.conn.collection('ledgerEntries').countDocuments({ customerId: pay!.customerId })).toBe(0);
+    expect(pay).toMatchObject({ kind: 'cobro', method: 'efectivo', amountCents: 12_100, origin: 'pedidos', cashRegister: true, ledgerEntryId: expect.any(Types.ObjectId) });
+    // Etapa 5: el remito asentó la venta al pasar a tanda y el cobro la cancela.
+    const entries = await t.conn.collection('ledgerEntries').find({ customerId: pay!.customerId }).sort({ at: 1, _id: 1 }).toArray();
+    expect(entries.map((e) => [e.type, e.debitCents, e.creditCents, e.balanceAfterCents])).toEqual([
+      ['venta', 12_100, 0, 12_100],
+      ['cobro', 0, 12_100, 0],
+    ]);
     // Doble clic: ya está entregado.
     expect((await api(cristian.token).post(`/orders/${o.id}/deliver`, { version: cur.version, collectedWith: 'efectivo' })).status).toBe(409);
   });

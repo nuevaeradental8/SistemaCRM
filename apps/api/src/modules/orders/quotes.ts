@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Injectable, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Injectable, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import {
   orderVersionSchema,
@@ -12,7 +12,7 @@ import {
   staleQuote,
   totalsOf,
 } from '@ned/shared';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { isValidObjectId, Types, type ClientSession, type Connection, type Model } from 'mongoose';
 import type { z } from 'zod';
 import { Auth, RequirePermission, type AuthContext } from '../../common/auth-context';
@@ -28,6 +28,11 @@ import { SettingsService } from '../settings/settings.service';
 import { addDays, buildLines, endOfDayAR, lineView, todayAR, type Who } from './lines';
 import type { LineItemDoc, QuoteDoc } from './models';
 import { OrdersService, whoOf } from './orders';
+import { issuerSnapshot, partySnapshot, sendPdf } from '../billing/remitos';
+import type { IssuerSnapshot } from '../billing/models';
+import { dateAR, quoteDocData, renderDoc } from '../billing/pdf';
+import { FilesService } from '../files/files.service';
+import { MailService } from '../mail/mail.service';
 
 type CreateInput = z.infer<typeof quoteCreateSchema>;
 type UpdateInput = z.infer<typeof quoteUpdateSchema>;
@@ -46,6 +51,8 @@ export class QuotesService {
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
     private readonly orders: OrdersService,
+    private readonly files: FilesService,
+    private readonly mail: MailService,
   ) {}
 
   /**
@@ -196,6 +203,7 @@ export class QuotesService {
           totals: d.totals,
           priceListDate: now,
           notes: d.notes,
+          issuer: issuerSnapshot(await this.settings.get(), 'presupuesto'),
           events: [{ at: now, userId: new Types.ObjectId(who.userId), type, data }],
           createdBy: who.userId,
           updatedBy: who.userId,
@@ -223,21 +231,50 @@ export class QuotesService {
   }
 
   /**
-   * Registra el envío y pasa a "enviado". En esta etapa no se manda nada: el PDF y el email llegan en la
-   * Etapa 5 y WhatsApp en la 8 (decisión 84). Queda con estado "manual".
+   * Envía y pasa a "enviado". Email: con el PDF adjunto. WhatsApp: se registra a mano hasta la Etapa 8 (decisión 84).
    */
   async send(id: string, input: z.infer<typeof quoteSendSchema>, who: Who) {
+    let to = '';
+    if (input.channel === 'email') {
+      const q = await this.find(id);
+      const c = await this.customers.findById(q.customerId, { email: 1 }).lean<CustomerDoc>();
+      to = input.to ?? c?.email ?? '';
+      if (!to) throw new AppError('VALIDATION_ERROR', 400, 'El cliente no tiene email. Cargá uno para enviarlo.');
+    }
     await withTransaction(this.conn, async (session) => {
       const q = await this.forAction(session, id, input.version, ['borrador', 'enviado', 'aceptado'], 'Solo se envían presupuestos abiertos o aceptados.');
+      const status = input.channel === 'email' ? 'enviado' : 'manual';
       await this.quotes.updateOne(
         { _id: q._id, version: q.version },
-        { $push: { sends: { channel: input.channel, at: new Date(), userId: new Types.ObjectId(who.userId), status: 'manual', providerId: null } } },
+        { $push: { sends: { channel: input.channel, at: new Date(), userId: new Types.ObjectId(who.userId), status, providerId: null } } },
         { session },
       );
       await this.save(session, q, { status: q.status === 'borrador' ? 'enviado' : q.status }, who, 'sent', { channel: input.channel });
       await this.audit.record(who, { action: 'quote.send', entity: 'quote', entityId: id, details: { number: q.number, channel: input.channel } }, session);
+      // El email sale dentro de la transacción: si falla, no queda registrado como enviado.
+      if (input.channel === 'email') {
+        const pdf = await this.pdf(id, q);
+        const issuer = (q.issuer as IssuerSnapshot | null) ?? issuerSnapshot(await this.settings.get(), 'presupuesto');
+        await this.mail.send({
+          to,
+          subject: `Presupuesto ${q.number} · ${issuer.business.name}`,
+          text: `Hola:\n\nTe enviamos el presupuesto ${q.number}, válido hasta el ${dateAR(q.validUntil)}.\n\n${issuer.business.name}`,
+          attachments: [{ filename: pdf.filename, content: pdf.data, contentType: 'application/pdf' }],
+        });
+      }
     });
     return this.get(id);
+  }
+
+  /** PDF con el emisor congelado al crearlo (los anteriores a la Etapa 5 usan la configuración actual). */
+  async pdf(id: string, loaded?: QuoteDoc) {
+    const q = loaded ?? (await this.find(id));
+    const c = await this.customers.findById(q.customerId).lean<CustomerDoc>();
+    if (!c) throw notFound('No existe el cliente del presupuesto');
+    const issuer = (q.issuer as IssuerSnapshot | null) ?? issuerSnapshot(await this.settings.get(), 'presupuesto');
+    const f = issuer.logoFileId ? await this.files.readById(issuer.logoFileId) : null;
+    const logo = f && (f.kind === 'png' || f.kind === 'jpeg') ? f.data : null;
+    return { filename: `Presupuesto-${q.number}.pdf`, data: await renderDoc(quoteDocData(q, partySnapshot(c), issuer), logo) };
   }
 
   async setStatus(id: string, version: number, to: 'aceptado' | 'rechazado', who: Who) {
@@ -320,6 +357,12 @@ export class QuotesController {
   @RequirePermission('quotes.manage')
   update(@Param('id') id: string, @Body(new Zod(quoteUpdateSchema)) body: UpdateInput, @Auth() a: AuthContext, @Req() req: Request) {
     return this.service.update(id, body, whoOf(a, req));
+  }
+
+  @Get(':id/pdf')
+  @RequirePermission('quotes.manage')
+  async pdf(@Param('id') id: string, @Res() res: Response) {
+    sendPdf(res, await this.service.pdf(id));
   }
 
   @Post(':id/send')

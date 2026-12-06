@@ -25,6 +25,9 @@ export interface PublicSettings {
   allowBelowCost: boolean;
   quotes: { defaultValidityDays: number };
   delivery: DeliverySettings;
+  posPaymentMethods: { key: string; label: string }[];
+  barcodeScanner: { suffix: string; minLength: number };
+  cfIdentificationThresholdCents: number | null;
 }
 
 export interface DeliverySettings {

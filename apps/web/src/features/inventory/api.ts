@@ -99,6 +99,7 @@ export const useCatalogLists = () => useQuery({ queryKey: ['catalog-lists'], que
 export const REASON_LABELS: Record<string, string> = {
   order_confirmed: 'Pedido confirmado',
   order_reverted: 'Pedido revertido',
+  remito_voided: 'Remito anulado',
   pos_sale: 'Venta en mostrador',
   purchase_receipt: 'Ingreso de mercadería',
   po_received: 'Pedido a distribuidor',

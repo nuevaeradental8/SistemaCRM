@@ -216,7 +216,7 @@ export function AdjustmentsPage() {
           </div>
           <div className="panel-b stack">
             <p className="sub" style={{ margin: 0 }}>
-              Facturar remitos acumulados (con descuento o cuotas del Círculo) se suma en la Etapa 5, y la factura manual con renglones libres en la Etapa 6, junto con ARCA.
+              Facturar remitos acumulados (con descuento o cuotas del Círculo) y la factura manual con renglones libres llegan con ARCA, en la Etapa 6.
             </p>
           </div>
         </section>

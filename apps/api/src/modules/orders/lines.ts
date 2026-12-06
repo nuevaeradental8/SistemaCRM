@@ -4,6 +4,8 @@ import { op } from '../../common/db';
 import { AppError, forbidden } from '../../common/errors';
 import type { ProductDoc } from '../inventory/models';
 import type { SettingsData } from '../settings/settings.model';
+import type { Request } from 'express';
+import { clientIp, type AuthContext } from '../../common/auth-context';
 import type { LineItemDoc, TotalsDoc } from './models';
 
 export interface Who {
@@ -13,6 +15,8 @@ export interface Who {
   role: string;
   permissions: readonly Permission[];
 }
+
+export const whoOf = (a: AuthContext, req: Request): Who => ({ userId: a.userId, ip: clientIp(req), name: a.name, role: a.role, permissions: a.permissions });
 
 /**
  * Arma los renglones de un pedido o presupuesto (7.1) con el precio fijado:

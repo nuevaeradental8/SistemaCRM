@@ -19,6 +19,7 @@ export function SalesPage() {
           <CreditCard s={data} />
           <PaymentMethodsCard s={data} />
           <SalesCard s={data} />
+          <PosCard s={data} />
         </div>
       )}
     </>
@@ -140,6 +141,34 @@ function SalesCard({ s }: { s: Settings }) {
     <SettingsCard title="Descuentos" historyOf="limits" onSubmit={f.save} saving={f.saving} error={f.error} dirty={f.isDirty} onReset={f.reset}>
       <Field label={<>Descuento máximo sin autorización (%) <ToConfirm show={s.toConfirm.includes('limits.maxDiscountPct')} /></>} hint="Ventas puede descontar hasta este porcentaje en un renglón (Etapa 4).">
         <input type="number" inputMode="decimal" min={0} max={100} step={0.5} value={v.maxDiscountPct} onChange={(e) => f.set('maxDiscountPct', Number(e.target.value))} />
+      </Field>
+    </SettingsCard>
+  );
+}
+
+/** Mostrador (5.7): monto desde el cual se identifica al consumidor final. Se guarda en la sección ARCA (🔒). */
+function PosCard({ s }: { s: Settings }) {
+  const f = useSectionForm('arca', s.arca);
+  const v = f.value!;
+  const [text, setText] = useState(v.cfIdentificationThresholdCents === null ? '' : String(v.cfIdentificationThresholdCents / 100));
+  const cents = text.trim() === '' ? null : parseARS(text);
+  return (
+    <SettingsCard title="Mostrador" locked historyOf="arca" onSubmit={f.save} saving={f.saving} error={f.error} dirty={f.isDirty} onReset={f.reset}>
+      <Field
+        label={<>Identificar al consumidor final desde (ARS) <ToConfirm show={s.toConfirm.includes('arca.cfIdentificationThresholdCents')} /></>}
+        hint={text.trim() === '' ? 'Sin definir: no se piden nombre ni DNI. Confirmá el monto vigente de ARCA con el contador.' : cents !== null ? `Las ventas a consumidor final de más de ${formatARS(cents)} piden nombre y DNI.` : undefined}
+        error={text.trim() !== '' && cents === null ? 'Monto inválido' : null}
+      >
+        <input
+          type="text"
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            const c = e.target.value.trim() === '' ? null : parseARS(e.target.value);
+            if (c === null ? e.target.value.trim() === '' : c >= 0) f.set('cfIdentificationThresholdCents', c);
+          }}
+        />
       </Field>
     </SettingsCard>
   );

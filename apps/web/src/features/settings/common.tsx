@@ -14,6 +14,7 @@ export interface Settings {
   documents: { remitoFooter?: string; invoiceFooter?: string; quoteFooter?: string; remitoCopies: string[]; showCcBox: boolean };
   quotes: { defaultValidityDays: number };
   remito: { pointOfSale: number; mode: 'interno' | 'cai'; cai?: string; caiExpiry?: string };
+  arca: { cfIdentificationThresholdCents: number | null };
   notifications: { rules: { event: string; inApp: string[]; email: string[] }[] };
   security: { idleLogoutHours: number; screenLockMinutes: number };
   inventory: { defaultMinPerVariant: number; replenishmentFactor: number; strictStock: boolean; barcodeScanner: { suffix: 'Enter' | 'Tab'; minLength: number } };
@@ -25,7 +26,7 @@ export interface Settings {
   devices: { id: string; name: string; registeredAt: string; registeredBy: string }[];
 }
 
-export type SectionKey = 'sales' | 'credit' | 'limits' | 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'notifications' | 'security' | 'delivery';
+export type SectionKey = 'sales' | 'credit' | 'limits' | 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'arca' | 'notifications' | 'security' | 'delivery';
 
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<UserRow[]>('/users') });
