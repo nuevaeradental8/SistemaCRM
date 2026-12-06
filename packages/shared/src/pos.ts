@@ -33,6 +33,8 @@ export const posDraftSchema = z
     posMethod: z.enum(posKeys),
     buyerName: text(120),
     buyerDocument: text(13),
+    /** Comprobante (7.5): solo remito, o remito + factura A/B (Etapa 6). */
+    docChoice: z.enum(['remito', 'remito_factura_a', 'remito_factura_b']).optional(),
   })
   .strict();
 export type PosDraftInput = z.infer<typeof posDraftSchema>;
