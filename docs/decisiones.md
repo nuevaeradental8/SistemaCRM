@@ -147,3 +147,30 @@ Decisiones que no están en la especificación o que la interpretan. Cada una di
 98. **Ficha del cliente**: suma "Pedidos y presupuestos" con "Repetir". El historial de consumo es de la Etapa 9 (sección 13).
 99. **Avisos por WhatsApp** al confirmar, despachar y salir la tanda (6.1.6, 6.3.3, 7.3): quedan marcados en el código para la Etapa 8.
 100. **Seed**: suma un repartidor de ejemplo (Cristian, rol reparto), pedidos en todos los estados (los confirmados descuentan stock con movimiento), 3 tandas próximas más 2 pasadas con las entregas registradas, y 6 presupuestos (uno vencido y uno enviado con precios viejos). El servidor de E2E duplica el vencido, uno por perfil de Playwright.
+
+## Etapa 5 — Remitos y mostrador
+
+### Acordadas con el cliente / responsable
+101. **La deuda nace con el remito.** Todo remito de un cliente registrado asienta la venta (`venta`, débito) en la cuenta corriente, sea cual sea el medio de pago; cada cobro asienta su crédito. El tope se controla solo en ventas a cuenta corriente: en pedidos, al confirmar (6.1.2); en mostrador, al cobrar. Consumidor final no tiene libro. Una venta de mostrador pagada en el momento deja venta y cobro en el libro, en la misma transacción (saldo sin cambios).
+102. **Contra reembolso**: el cobro al entregar ahora asienta su crédito (reemplaza la decisión 81). Un pedido entregado sin remito (anterior a la Etapa 5) no asienta, para no dejar saldo a favor.
+103. **Volver de "en tanda" a "en preparación"** pide anular el remito (6.2): todo pedido en tanda tiene remito. Mover de tanda conserva el remito.
+104. **Anular un remito** (admin, `documents.void`, contraseña reciente, motivo): repone el stock (movimiento `remito_voided`), contraasiento `ajuste` con `reversalOf` y el pedido vuelve a "nuevo" sin tanda (una venta de mostrador queda anulada). Los cobros no se tocan; se anulan aparte. Un remito facturado no se anula (nota de crédito, Etapa 6).
+105. **PDF en el servidor con `pdfkit`**, generado al pedirlo a partir de los datos congelados del remito (sin archivos guardados ni cola). El remito guarda al emitirse el emisor (negocio, banco, pie, copias, recuadro de cuenta corriente, modo CAI y logo) y el cliente (o el comprador, si es consumidor final): un cambio de Configuración no modifica remitos emitidos (7.11). Los presupuestos nuevos también guardan el emisor; los anteriores usan la configuración actual. El logo sale en el PDF si es PNG o JPEG; con SVG se usa el monograma.
+106. **Envíos**: email con el PDF adjunto (módulo de mail); WhatsApp se registra a mano (`status: 'manual'`) hasta la Etapa 8. Presupuestos: "Enviar por email" ahora manda el PDF (reemplaza el registro manual de la decisión 84 para email).
+107. **Decisión de factura**: en esta etapa solo "Dejar como remito" ↔ "Sin decidir" (`POST /remitos/:id/decision`). "Pasar a factura" llega con ARCA (Etapa 6). En mostrador el único comprobante es "Solo remito"; las opciones con factura se suman en la Etapa 6.
+108. **Umbral de consumidor final** en `settings.arca.cfIdentificationThresholdCents` (sección `arca`, 🔒), con `null` = sin definir (no se exige) y marca "a confirmar" (`TODO(confirmar) 15.3`). Se edita desde Ventas y cobros → Mostrador hasta que exista la pestaña ARCA.
+109. **Ventas en pausa compartidas**: las ve y retoma cualquier usuario con `pos.sell` (el puesto se comparte con cambio de usuario por PIN). La venta en curso es una por usuario; al retomar, la que estaba en curso con productos queda en pausa.
+110. **Medios del mostrador**: las claves de Configuración → Ventas y cobros con el canal "mostrador". El cobro se guarda con el medio de 5.13 (`qr` → `mercado_pago`).
+
+### Remitos, mostrador y caja
+111. **Una sola función emite remitos** (`apps/api/src/modules/billing/remitos.ts → issueRemito`), dentro de la transacción que recibe: número `remito:{pv}`, copia de renglones y totales, asiento de venta y `accountSnapshot` en cuenta corriente. La usan "pasar a tanda", el mostrador y el seed.
+112. **Cobro de mostrador** (`POST /pos/checkout`) con `Idempotency-Key`: dos clics hacen una sola venta. Stock todo o nada (`assertStock`, ahora en `inventory/stock.ts`, y después `applyStock`); el pedido nace `source: 'pos'`, `entregado`, con `payment.method` `contado` o `cuenta_corriente` y `posMethod`.
+113. **La venta en curso vive en el servidor** (`posDrafts`): se guarda 500 ms después de cada cambio y, si quedó algo pendiente, al salir de la pantalla o cerrar la pestaña (`keepalive`). El tiempo real solo refresca la lista de pausadas, nunca la venta que se está cargando.
+114. **Caja del día**: cobros del día (hora Argentina) que entran a caja, sin anulados, separados por origen (`local` / `pedidos`) y filtrables por usuario, más las ventas de mostrador a cuenta corriente como "no ingresa a caja". Permiso `reports.view`.
+115. **Permisos de remitos**: ver y descargar el PDF con `orders.dispatch` (también depósito, que arma la constancia de entrega); enviar y decidir con `invoices.issue`; anular con `documents.void`.
+116. **Vista previa** (Configuración → Negocio y comprobantes, decisión 3): remito y presupuesto de prueba en PDF con la configuración guardada. La factura de prueba se suma en la Etapa 6.
+
+### Interfaz y datos
+117. **Mostrador en celular**: la venta es un panel inferior desplegable con el total y el botón Cobrar siempre visibles (12.4.4). En celular el remito se muestra como resumen con el botón del PDF; la hoja A4 solo en pantallas de 640 px o más.
+118. **F2 en mostrador**: la consulta de precio muestra "Agregar a la venta" (7.6), sin tocar la venta en ninguna otra pantalla.
+119. **Seed**: los pedidos de ejemplo en tanda y entregados tienen remito con la venta asentada; ventas de mostrador del día (efectivo, débito, QR y cuenta corriente), dos anteriores de Consultorio Sonrisas (3 remitos sin facturar en total) y una venta en pausa de Sofía. En una base de desarrollo cargada con la Etapa 4, `pnpm api seed` suma solo las ventas de mostrador; los pedidos viejos en tanda quedan sin remito.
