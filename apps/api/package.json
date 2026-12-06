@@ -10,7 +10,8 @@
     "e2e:server": "node -r @swc-node/register test/e2e-server.ts",
     "test:docker": "node --env-file=../../.env node_modules/vitest/vitest.mjs run --config vitest.docker.config.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:arca": "node --env-file-if-exists=../../.env node_modules/vitest/vitest.mjs run --config vitest.arca.config.ts"
   },
   "config": {
     "mongodbMemoryServer": {
@@ -18,6 +19,7 @@
     }
   },
   "dependencies": {
+    "@agendajs/mongo-backend": "4.0.5",
     "@ned/shared": "workspace:*",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
@@ -26,16 +28,20 @@
     "@nestjs/platform-socket.io": "^11.0.0",
     "@nestjs/websockets": "^11.0.0",
     "@zxcvbn-ts/language-common": "^3.0.4",
+    "agenda": "6.2.8",
     "argon2": "^0.41.1",
     "cookie-parser": "^1.4.7",
+    "fast-xml-parser": "^5.12.1",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.0",
     "nestjs-pino": "^4.2.0",
+    "node-forge": "^1.4.4",
     "nodemailer": "^10.6.3",
     "pdfkit": "^0.21.0",
     "pino": "^9.6.0",
     "pino-http": "^10.3.0",
+    "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.1",
@@ -50,8 +56,10 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/multer": "^1.4.12",
     "@types/node": "^22.10.2",
+    "@types/node-forge": "^1.3.14",
     "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.7",
+    "@types/qrcode": "^1.5.6",
     "@types/supertest": "^6.0.2",
     "mongodb-memory-server": "^10.1.2",
     "socket.io-client": "^4.8.1",

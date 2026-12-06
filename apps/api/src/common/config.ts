@@ -26,6 +26,12 @@ const schema = z.object({
   SMTP_URL: z.string().min(1),
   MAIL_FROM: z.string().min(1),
   UPLOADS_DIR: z.string().default('./uploads'),
+  // ARCA (9.1). Las URL se sobrescriben solo para el simulador de los tests; por defecto, las del entorno elegido.
+  ARCA_WSAA_URL: z.string().url().optional(),
+  ARCA_WSFE_URL: z.string().url().optional(),
+  ARCA_TIMEOUT_MS: z.coerce.number().int().min(100).default(20_000),
+  // Cola de tareas (Agenda): cada cuánto busca trabajos. `0` = no procesa (CLI).
+  JOBS_PROCESS_EVERY_MS: z.coerce.number().int().min(0).default(3_000),
 });
 
 export type AppConfig = z.infer<typeof schema>;

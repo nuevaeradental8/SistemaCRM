@@ -42,8 +42,21 @@ export const DEFAULT_SETTINGS = {
   },
   quotes: { defaultValidityDays: 7 },
   remito: { pointOfSale: 3 /* TODO(confirmar) 15.1 */, mode: 'interno' /* TODO(confirmar) 15.2 */, cai: '', caiExpiry: '' },
-  // TODO(confirmar) 15.3: monto desde el cual ARCA exige identificar al consumidor final. null = sin definir (no se exige).
-  arca: { cfIdentificationThresholdCents: null as number | null },
+  arca: {
+    // Hasta cargar el certificado se factura a mano en "Comprobantes en línea" (9.4).
+    mode: 'manual' as 'webservice' | 'manual',
+    env: 'homologacion' as 'homologacion' | 'produccion',
+    cuit: '', // TODO(confirmar) 15.1
+    pointOfSale: 3, // TODO(confirmar) 15.1: punto de venta de webservice
+    manualPointOfSale: 4, // TODO(confirmar) 9.4: punto de venta de "Comprobantes en línea", distinto del de webservice
+    // TODO(confirmar) 15.3: monto desde el cual ARCA exige identificar al consumidor final. null = sin definir (no se exige).
+    cfIdentificationThresholdCents: null as number | null,
+  },
+  circulo: {
+    surcharges: { '1': 0, '3': 600, '6': 1400 }, // TODO(confirmar) 15.5: recargos reales (bps)
+    closingDay: 25, // TODO(confirmar) 15.5: día de cierre del período
+    fileFormat: 'v1' as const, // TODO(confirmar) 15.5: formato del archivo de liquidación
+  },
   notifications: {
     rules: [
       rule('order.whatsapp_new', ['admin', 'ventas'], []),
@@ -102,6 +115,13 @@ export const DEFAULT_TO_CONFIRM = [
   'remito.pointOfSale',
   'remito.mode',
   'arca.cfIdentificationThresholdCents',
+  'arca.mode',
+  'arca.cuit',
+  'arca.pointOfSale',
+  'arca.manualPointOfSale',
+  'circulo.surcharges',
+  'circulo.closingDay',
+  'circulo.fileFormat',
   'credit.defaultTermDays',
   'limits.maxDiscountPct',
   'delivery.slots',
@@ -122,6 +142,8 @@ export type SettingsData = typeof DEFAULT_SETTINGS & {
   toConfirm: string[];
   logoFileId: string | null;
   devices: Device[];
+  /** Certificado de ARCA (7.11.2): el PEM es público; la clave privada va cifrada (16.5). */
+  arcaCert?: { certPem: string | null; keyEnc: unknown; expiresAt: Date | null; subject: string; updatedAt: Date; pendingCsr: boolean } | null;
   catalogLists: typeof DEFAULT_CATALOG_LISTS;
   updatedAt?: Date;
   updatedBy?: string | null;

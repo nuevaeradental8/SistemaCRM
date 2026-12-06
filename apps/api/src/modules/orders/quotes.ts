@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Injectable, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Injectable, Param, Patch, Post, Query, Req, Res, type OnModuleInit } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import {
   orderVersionSchema,
@@ -33,6 +33,7 @@ import type { IssuerSnapshot } from '../billing/models';
 import { dateAR, quoteDocData, renderDoc } from '../billing/pdf';
 import { FilesService } from '../files/files.service';
 import { MailService } from '../mail/mail.service';
+import { JobsService } from '../jobs/jobs.service';
 
 type CreateInput = z.infer<typeof quoteCreateSchema>;
 type UpdateInput = z.infer<typeof quoteUpdateSchema>;
@@ -43,7 +44,7 @@ const num = (n: number) => `PR-${String(n).padStart(4, '0')}`;
 
 /** Presupuestos (7.2): quedan guardados, se editan hasta convertirse, vencen, se actualizan a precios de hoy y se convierten en pedido. */
 @Injectable()
-export class QuotesService {
+export class QuotesService implements OnModuleInit {
   constructor(
     @InjectModel('Quote') private readonly quotes: Model<QuoteDoc>,
     @InjectModel('Customer') private readonly customers: Model<CustomerDoc>,
@@ -53,11 +54,16 @@ export class QuotesService {
     private readonly orders: OrdersService,
     private readonly files: FilesService,
     private readonly mail: MailService,
+    private readonly jobs: JobsService,
   ) {}
+
+  onModuleInit() {
+    // 7.2: además de al leer, un trabajo diario vence los presupuestos (decisión 85).
+    this.jobs.define('quotes.expire', () => this.expire(), { every: '5 0 * * *' });
+  }
 
   /**
    * 7.2: borrador o enviado con la validez cumplida → vencido. Se evalúa al leer y antes de cada acción.
-   * ponytail: sin job diario hasta que entre Agenda (Etapa 6); para la lista y "Para atender" alcanza con esto.
    */
   private async expire(session?: ClientSession) {
     await this.quotes.updateMany(

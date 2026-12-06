@@ -38,13 +38,17 @@ import { DeliveryRunsController, DeliveryRunsService } from './modules/orders/de
 import { BILLING_MODELS } from './modules/billing/models';
 import { DocumentsPreviewController, RemitosController, RemitosService } from './modules/billing/remitos';
 import { CashRegisterController, PosController, PosService } from './modules/billing/pos';
+import { INVOICING_MODELS } from './modules/invoicing/models';
+import { ArcaController, ArcaService } from './modules/invoicing/arca.service';
+import { InvoicesController, InvoicesService } from './modules/invoicing/invoices';
+import { JobsService } from './modules/jobs/jobs.service';
 
 /** Modelos compartidos entre módulos. */
 @Global()
 @Module({
   imports: [
     MongooseModule.forFeature([
-      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS, ...CUSTOMER_MODELS, ...ORDER_MODELS, ...BILLING_MODELS }).map(([name, schema]) => ({ name, schema })),
+      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS, ...CUSTOMER_MODELS, ...ORDER_MODELS, ...BILLING_MODELS, ...INVOICING_MODELS }).map(([name, schema]) => ({ name, schema })),
       { name: 'Settings', schema: settingsSchema },
     ]),
   ],
@@ -55,13 +59,17 @@ class DbModule {}
 
 @Controller('health')
 class HealthController {
-  constructor(@InjectConnection() private readonly conn: Connection) {}
+  constructor(
+    @InjectConnection() private readonly conn: Connection,
+    private readonly jobs: JobsService,
+  ) {}
 
   @Public()
   @Get()
   async health() {
     await this.conn.db!.admin().ping();
-    return { ok: true, db: 'ok' };
+    // 18.5: también que la cola de tareas esté procesando.
+    return { ok: true, db: 'ok', jobs: this.jobs.running ? 'ok' : 'detenida' };
   }
 }
 
@@ -94,7 +102,7 @@ class HealthController {
     MailModule,
     FilesModule,
   ],
-  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController],
+  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController, ArcaController, InvoicesController],
   providers: [
     AuthService,
     UsersService,
@@ -110,6 +118,9 @@ class HealthController {
     DeliveryRunsService,
     RemitosService,
     PosService,
+    JobsService,
+    ArcaService,
+    InvoicesService,
     RealtimeGateway,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },

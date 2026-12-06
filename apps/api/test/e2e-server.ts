@@ -16,6 +16,9 @@ export const E2E_PIN = '2580';
 
 async function main() {
   const rs = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
+  // Simulador de ARCA en un puerto fijo: Playwright provoca fallas con POST /__sim/fail-next.
+  const { startArcaSim, selfSignedCert } = await import('./arca-sim');
+  const sim = await startArcaSim(Number(process.env.ARCA_SIM_PORT ?? 3199), 3_000);
   const uri = new URL(rs.getUri());
   uri.pathname = '/ned_e2e';
   Object.assign(process.env, {
@@ -30,6 +33,10 @@ async function main() {
     SMTP_URL: 'smtp://localhost:1',
     MAIL_FROM: 'E2E <e2e@localhost>',
     UPLOADS_DIR: mkdtempSync(join(tmpdir(), 'ned-e2e-')),
+    ARCA_WSAA_URL: sim.url,
+    ARCA_WSFE_URL: sim.url,
+    ARCA_TIMEOUT_MS: '1500',
+    JOBS_PROCESS_EVERY_MS: '300',
   });
 
   const { AppModule } = await import('../src/app.module');
@@ -49,11 +56,16 @@ async function main() {
     { name: 'Hernán', email: 'hernan@ejemplo.test', role: 'deposito', passwordHash, pinHash, example: true },
     { name: 'Cristian', email: 'cristian@ejemplo.test', role: 'reparto', passwordHash, pinHash, example: true },
   ]);
-  const { seedCustomers, seedInventory, seedOrders, seedSales } = await import('../src/cli/example-data');
+  const { seedCustomers, seedInventory, seedInvoices, seedOrders, seedSales } = await import('../src/cli/example-data');
   await seedInventory(conn);
   await seedCustomers(conn);
   await seedOrders(conn);
   await seedSales(conn);
+  await seedInvoices(conn);
+  // ARCA por webservice contra el simulador, con un certificado autofirmado.
+  await conn.collection('settings').updateOne({ _id: 'main' as never }, { $set: { 'arca.mode': 'webservice', 'arca.cuit': '20123456786' } });
+  const { ArcaService } = await import('../src/modules/invoicing/arca.service');
+  await app.get(ArcaService).putCertificate(selfSignedCert(), { userId: null });
   // Un presupuesto vencido por perfil de Playwright (escritorio y celular renuevan uno cada uno).
   const vencido = await conn.collection('quotes').findOne({ status: 'vencido' });
   if (vencido) {
@@ -71,6 +83,7 @@ async function main() {
 
   const stop = async () => {
     await app.close();
+    await sim.close();
     await rs.stop();
     process.exit(0);
   };
