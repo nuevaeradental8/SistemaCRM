@@ -31,6 +31,7 @@ export function testEnv() {
     // La cola procesa rápido en los tests; ARCA tiene timeout corto (el simulador lo provoca a propósito).
     JOBS_PROCESS_EVERY_MS: '200',
     ARCA_TIMEOUT_MS: '800',
+    LLM_PROVIDER: 'fake',
   });
 }
 

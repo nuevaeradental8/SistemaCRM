@@ -87,6 +87,9 @@ const ANY_AUTHENTICATED = [
   // Etapa 4: tandas. Con orders.dispatch se ven todas; con orders.deliver, solo las propias; sin ninguno, 403 (lo resuelve el servicio).
   'get /api/v1/delivery-runs',
   'get /api/v1/delivery-runs/:id',
+  // Etapa 7: la lista de reposición es lectura de inventario (decisión 53). Pedir y recibir piden permisos.
+  'get /api/v1/replenishment',
+  'get /api/v1/distributors/:id/replenishment',
 ];
 const key = (r: Route) => `${r.method} ${r.path}`;
 
