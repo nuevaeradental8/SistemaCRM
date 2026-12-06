@@ -84,6 +84,9 @@ const ANY_AUTHENTICATED = [
   'get /api/v1/distributors',
   'get /api/v1/distributors/:id',
   'get /api/v1/catalog-lists',
+  // Etapa 4: tandas. Con orders.dispatch se ven todas; con orders.deliver, solo las propias; sin ninguno, 403 (lo resuelve el servicio).
+  'get /api/v1/delivery-runs',
+  'get /api/v1/delivery-runs/:id',
 ];
 const key = (r: Route) => `${r.method} ${r.path}`;
 
@@ -125,7 +128,20 @@ describe('autorización en todas las rutas (16.3 y 16.11)', () => {
     expect((await t.http().get('/api/v1/me').set(bearer(none))).status).toBe(401);
   });
 
-  it.todo('el repartidor no ve tandas ajenas (Etapa 4)');
+  it('el repartidor no ve tandas ajenas (Etapa 4)', async () => {
+    const admin = await loginAs(t, 'admin');
+    const a = await loginAs(t, 'reparto');
+    const b = await loginAs(t, 'reparto');
+    const theirs = await t.http().post('/api/v1/delivery-runs').set(bearer(admin.token)).send({ date: '2030-01-02', windowFrom: '09:00', windowTo: '12:00', capacity: 5, driverUserId: b.id });
+    expect(theirs.status, JSON.stringify(theirs.body)).toBe(201);
+    const list = await t.http().get('/api/v1/delivery-runs?from=2030-01-01').set(bearer(a.token));
+    expect(list.body.map((r: { id: string }) => r.id)).not.toContain(theirs.body.id);
+    expect((await t.http().get(`/api/v1/delivery-runs/${theirs.body.id}`).set(bearer(a.token))).status).toBe(404);
+    expect((await t.http().get(`/api/v1/delivery-runs/${theirs.body.id}`).set(bearer(b.token))).status).toBe(200);
+    // Sin orders.deliver ni orders.dispatch no ve ninguna.
+    const nobody = await loginAs(t, 'reparto', { permissions: ['-orders.deliver'] });
+    expect((await t.http().get('/api/v1/delivery-runs').set(bearer(nobody.token))).status).toBe(403);
+  });
   it.todo('el bot no accede a otros clientes (Etapa 8)');
   it.todo('un POST al webhook con firma inválida o sin firma se rechaza y no crea nada (Etapa 8)');
 });

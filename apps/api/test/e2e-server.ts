@@ -47,10 +47,12 @@ async function main() {
     { name: 'Julián', email: 'julian@ejemplo.test', role: 'ventas', passwordHash, pinHash, example: true },
     { name: 'Sofía', email: 'sofia@ejemplo.test', role: 'ventas', passwordHash, pinHash, example: true },
     { name: 'Hernán', email: 'hernan@ejemplo.test', role: 'deposito', passwordHash, pinHash, example: true },
+    { name: 'Cristian', email: 'cristian@ejemplo.test', role: 'reparto', passwordHash, pinHash, example: true },
   ]);
-  const { seedCustomers, seedInventory } = await import('../src/cli/example-data');
+  const { seedCustomers, seedInventory, seedOrders } = await import('../src/cli/example-data');
   await seedInventory(conn);
   await seedCustomers(conn);
+  await seedOrders(conn);
   // Todos los navegadores de Playwright piden desde 127.0.0.1: el límite de login por IP (20 cada 15 min)
   // cortaría la corrida. Los límites se prueban en los tests de integración, no acá.
   const { resetAllLimits } = await import('../src/common/rate-limit');

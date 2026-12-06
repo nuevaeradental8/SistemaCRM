@@ -122,7 +122,7 @@ describe('tiempo real (11)', () => {
     });
     const got = new Promise<{ entity: string }>((res) => s.on('entity:changed', (e) => e.entity === 'settings' && res(e)));
     const t0 = Date.now();
-    await t.http().patch('/api/v1/settings/quotes').set(bearer(admin.token)).send({ defaultValidityDays: 10, footerText: '' });
+    await t.http().patch('/api/v1/settings/quotes').set(bearer(admin.token)).send({ defaultValidityDays: 10 });
     await expect(got).resolves.toMatchObject({ entity: 'settings', id: 'main' });
     expect(Date.now() - t0).toBeLessThan(2000);
     // La caché del servidor también se actualizó.
