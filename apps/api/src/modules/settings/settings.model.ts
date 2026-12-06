@@ -52,6 +52,11 @@ export const DEFAULT_SETTINGS = {
     // TODO(confirmar) 15.3: monto desde el cual ARCA exige identificar al consumidor final. null = sin definir (no se exige).
     cfIdentificationThresholdCents: null as number | null,
   },
+  ai: {
+    provider: 'anthropic' as const, // TODO(confirmar): proveedor de IA y quién carga la clave
+    visionModel: 'claude-opus-5-5', // TODO(confirmar): modelo para leer comprobantes de proveedores (7.7)
+    visionTimeoutMs: 120_000,
+  },
   circulo: {
     surcharges: { '1': 0, '3': 600, '6': 1400 }, // TODO(confirmar) 15.5: recargos reales (bps)
     closingDay: 25, // TODO(confirmar) 15.5: día de cierre del período
@@ -119,6 +124,8 @@ export const DEFAULT_TO_CONFIRM = [
   'arca.cuit',
   'arca.pointOfSale',
   'arca.manualPointOfSale',
+  'ai.provider',
+  'ai.visionModel',
   'circulo.surcharges',
   'circulo.closingDay',
   'circulo.fileFormat',
