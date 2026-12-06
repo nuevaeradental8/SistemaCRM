@@ -206,6 +206,7 @@ export class RemitosService {
       issuer: { business: r.issuer.business, footer: r.issuer.footer, copies: r.issuer.copies, remitoMode: r.issuer.remitoMode },
       state: stateOf(r),
       invoiceDecision: r.invoiceDecision,
+      invoiceId: r.invoiceId ? String(r.invoiceId) : null,
       sends: r.sends.map((x) => ({ channel: x.channel, to: x.to, at: x.at, status: x.status, userName: name(x.userId) })),
       voided: r.voided ? { at: r.voided.at, reason: r.voided.reason, userName: name(r.voided.userId) } : null,
       userName: name(r.userId),

@@ -75,6 +75,8 @@ export class SettingsService implements OnModuleInit {
       posPaymentMethods: s.sales.paymentMethods.filter((m) => m.active && (m.channels as string[]).includes('mostrador')).map(({ key, label }) => ({ key, label })),
       barcodeScanner: s.inventory.barcodeScanner,
       cfIdentificationThresholdCents: s.arca.cfIdentificationThresholdCents,
+      // Etapa 6: recargos del Círculo para la vista previa de la factura.
+      circuloSurcharges: s.circulo.surcharges,
     };
   }
 

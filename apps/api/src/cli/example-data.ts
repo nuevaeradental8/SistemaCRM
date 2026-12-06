@@ -450,7 +450,7 @@ export async function seedSales(conn: Connection) {
 // ---------- Etapa 6: facturas y Círculo ----------
 
 /**
- * Facturas de ejemplo ya autorizadas (CAE de ejemplo, no de ARCA): una A de la Clínica, una de Valeria Sosa por el
+ * Facturas de ejemplo ya autorizadas (CAE de ejemplo, no de ARCA; en el punto de venta manual): una A de la Clínica, una de Valeria Sosa por el
  * Círculo en 3 cuotas, una factura manual de Martín Iturralde en 6 cuotas y una B pendiente de cargar en ARCA.
  * Consultorio Sonrisas conserva sus remitos sin facturar. Idempotente.
  */
@@ -495,7 +495,8 @@ export async function seedInvoices(conn: Connection) {
         lines.push({ description: `Recargo financiación Círculo · ${o.payment.installments} cuotas`, sku: 'REC-CIRC', qty: 1, unitPriceCents: net, netCents: net, vatRate: 2100, kind: 'surcharge' });
       }
       const totals = s.invoiceTotals(lines);
-      const pv = o.pendingManual ? arca.manualPointOfSale : arca.pointOfSale;
+      // Las de ejemplo van al punto de venta manual (cargadas a mano): no ocupan números del de webservice, que asigna ARCA.
+      const pv = arca.manualPointOfSale;
       const cbteTipo = s.CBTE_TIPO.factura[o.letter];
       const number = o.pendingManual ? null : nextNum(pv, cbteTipo);
       const _id = new Types.ObjectId();
@@ -547,7 +548,7 @@ export async function seedInvoices(conn: Connection) {
             receptor: { ...s.receptorDoc(c.cuit ?? ''), condIvaId: s.IVA_CONDITION_ID[c.ivaCondition] ?? 5 },
             arca: {
               status: o.pendingManual ? 'pendiente_manual' : 'autorizado',
-              source: o.pendingManual ? 'manual' : 'webservice',
+              source: 'manual',
               env: arca.env,
               cae,
               caeExpiry: number ? new Date(when.getTime() + 10 * 86_400_000).toISOString().slice(0, 10) : null,
