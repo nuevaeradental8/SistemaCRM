@@ -446,3 +446,138 @@ export async function seedSales(conn: Connection) {
   });
   return { created: true };
 }
+
+// ---------- Etapa 6: facturas y Círculo ----------
+
+/**
+ * Facturas de ejemplo ya autorizadas (CAE de ejemplo, no de ARCA; en el punto de venta manual): una A de la Clínica, una de Valeria Sosa por el
+ * Círculo en 3 cuotas, una factura manual de Martín Iturralde en 6 cuotas y una B pendiente de cargar en ARCA.
+ * Consultorio Sonrisas conserva sus remitos sin facturar. Idempotente.
+ */
+export async function seedInvoices(conn: Connection) {
+  if (await conn.model('Invoice').exists({ example: true })) return { created: false };
+  const s = await import('@ned/shared');
+  const { postLedger } = await import('../modules/customers/ledger');
+  const { issuerSnapshot, partySnapshot } = await import('../modules/billing/remitos');
+  const { ensureSettings } = await import('../modules/settings/settings.service');
+  const { todayAR } = await import('../modules/orders/lines');
+  await ensureSettings(conn.model('Settings') as never);
+  const settings = (await conn.model('Settings').findById('main').lean()) as unknown as import('../modules/settings/settings.model').SettingsData;
+  const arca = { ...{ pointOfSale: 3, manualPointOfSale: 4, cuit: '', env: 'homologacion' }, ...(settings.arca as object) } as { pointOfSale: number; manualPointOfSale: number; cuit: string; env: string };
+  const circulo = { surcharges: { '1': 0, '3': 600, '6': 1400 }, closingDay: 25, ...((settings as { circulo?: object }).circulo ?? {}) } as { surcharges: Record<string, number>; closingDay: number };
+  const byName = async (key: string) => (await conn.model('Customer').findOne({ example: true, name: EXAMPLE_CUSTOMERS.find((c) => c.key === key)!.name }).lean()) as unknown as import('../modules/customers/models').CustomerDoc;
+  const counters = new Map<string, number>();
+  const nextNum = (pv: number, tipo: number) => {
+    const k = `${pv}:${tipo}`;
+    counters.set(k, (counters.get(k) ?? 0) + 1);
+    return counters.get(k)!;
+  };
+
+  await withTransaction(conn, async (session) => {
+    const make = async (o: {
+      key: string;
+      letter: 'A' | 'B';
+      remitoFilter?: Record<string, unknown>;
+      manualLines?: { description: string; qty: number; unitPriceCents: number }[];
+      payment: { method: 'cuenta_corriente' | 'cobrado' | 'circulo'; installments: number };
+      pendingManual?: boolean;
+      daysAgo: number;
+    }) => {
+      const c = await byName(o.key);
+      const remitos = o.remitoFilter ? ((await conn.model('Remito').find({ customerId: c._id, invoiceId: null, ...o.remitoFilter }).session(session).lean()) as unknown as import('../modules/billing/models').RemitoDoc[]) : [];
+      if (o.remitoFilter && !remitos.length) return;
+      const lines: import('@ned/shared').InvoiceLine[] = o.manualLines
+        ? o.manualLines.map((l) => ({ ...l, sku: '', netCents: l.qty * l.unitPriceCents, vatRate: 2100, kind: 'item' as const }))
+        : remitos.flatMap((r) => r.items.map((l) => ({ description: `${l.name} — ${l.variantName}`, sku: l.sku, qty: l.qty, unitPriceCents: l.unitPriceCents, netCents: s.applyDiscount(l.lineNetCents, r.discountPct), vatRate: l.vatRate, kind: 'item' as const })));
+      const bps = o.payment.method === 'circulo' ? (circulo.surcharges[String(o.payment.installments)] ?? 0) : 0;
+      if (bps) {
+        const net = s.circuloSurchargeNet(s.invoiceTotals(lines).netCents, bps);
+        lines.push({ description: `Recargo financiación Círculo · ${o.payment.installments} cuotas`, sku: 'REC-CIRC', qty: 1, unitPriceCents: net, netCents: net, vatRate: 2100, kind: 'surcharge' });
+      }
+      const totals = s.invoiceTotals(lines);
+      // Las de ejemplo van al punto de venta manual (cargadas a mano): no ocupan números del de webservice, que asigna ARCA.
+      const pv = arca.manualPointOfSale;
+      const cbteTipo = s.CBTE_TIPO.factura[o.letter];
+      const number = o.pendingManual ? null : nextNum(pv, cbteTipo);
+      const _id = new Types.ObjectId();
+      const when = new Date(Date.now() - o.daysAgo * 86_400_000);
+      const label = `Factura ${o.letter} ${s.formatInvoiceNumber(pv, number)}`;
+      const entries: Types.ObjectId[] = [];
+      let chargeId: Types.ObjectId | null = null;
+      if (!o.pendingManual) {
+        const surcharge = lines.filter((l) => l.kind === 'surcharge').reduce((a, l) => a + l.netCents + s.vatOf(l.netCents, l.vatRate), 0);
+        if (o.manualLines) {
+          chargeId = new Types.ObjectId();
+          const e = await postLedger(conn, session, { customerId: c._id, type: 'factura_manual', debitCents: totals.totalCents, refType: 'invoice', refId: _id, refNumber: label, description: `${label} · factura manual`, limit: 'skip' });
+          entries.push(e.entry._id);
+          await conn.model('Charge').create([{ _id: chargeId, number: label, customerId: c._id, at: when, amountCents: totals.totalCents, concept: o.manualLines.map((l) => l.description).join(', '), kind: 'factura_manual', invoiceId: _id, ledgerEntryId: e.entry._id, example: true }], { session });
+        } else if (surcharge) {
+          const e = await postLedger(conn, session, { customerId: c._id, type: 'nota_debito', debitCents: surcharge, refType: 'invoice', refId: _id, refNumber: label, description: `${label} · recargo Círculo ${o.payment.installments} cuotas`, limit: 'skip' });
+          entries.push(e.entry._id);
+        }
+        for (const id of entries) await conn.collection('ledgerEntries').updateOne({ _id: id }, { $set: { at: when, example: true } }, { session });
+        if (o.payment.method === 'circulo') {
+          const first = s.firstPeriod(todayAR(when), circulo.closingDay);
+          const amounts = s.installmentsOf(totals.totalCents, o.payment.installments);
+          await conn.model('CirculoInstallment').create(
+            amounts.map((amountCents, k) => ({ invoiceId: _id, customerId: c._id, license: c.circulo?.license ?? '', cuit: c.cuit ?? '', invoiceLabel: label, period: s.addMonths(first, k), n: k + 1, of: amounts.length, amountCents, example: true })),
+            { session, ordered: true },
+          );
+        }
+      }
+      const cae = number ? `7${String(46_000_000_000_000 + number * 7919 + cbteTipo).slice(-13)}` : null;
+      await conn.model('Invoice').create(
+        [
+          {
+            _id,
+            type: 'factura',
+            letter: o.letter,
+            cbteTipo,
+            pointOfSale: pv,
+            number,
+            formatted: s.formatInvoiceNumber(pv, number),
+            customerId: c._id,
+            remitoIds: remitos.map((r) => r._id),
+            remitoNumbers: remitos.map((r) => r.formatted),
+            orderIds: remitos.flatMap((r) => r.orderIds),
+            manual: !!o.manualLines,
+            lines,
+            discountPct: 0,
+            totals,
+            payment: { method: o.payment.method, installments: o.payment.installments, installmentCents: s.installmentsOf(totals.totalCents, o.payment.installments)[0], surchargeBps: bps },
+            receptor: { ...s.receptorDoc(c.cuit ?? ''), condIvaId: s.IVA_CONDITION_ID[c.ivaCondition] ?? 5 },
+            arca: {
+              status: o.pendingManual ? 'pendiente_manual' : 'autorizado',
+              source: 'manual',
+              env: arca.env,
+              cae,
+              caeExpiry: number ? new Date(when.getTime() + 10 * 86_400_000).toISOString().slice(0, 10) : null,
+              cbteDate: number ? todayAR(when).replace(/-/g, '') : null,
+              requestedAt: when,
+              attempts: number ? 1 : 0,
+              attemptNumber: null,
+              observations: [],
+            },
+            issuedAt: when,
+            authorizedAt: number ? when : null,
+            ledgerEntryIds: entries,
+            chargeId,
+            issuer: { ...issuerSnapshot(settings, 'factura'), arcaCuit: arca.cuit || settings.business.cuit || '' },
+            customer: partySnapshot(c),
+            example: true,
+          },
+        ],
+        { session },
+      );
+      if (remitos.length) {
+        await conn.model('Remito').updateMany({ _id: op({ $in: remitos.map((r) => r._id) }) }, { $set: { invoiceId: _id, invoiceDecision: 'facturar' } }, { session });
+        await conn.model('Order').updateMany({ _id: op({ $in: remitos.flatMap((r) => r.orderIds) }) }, { $set: { invoiceId: _id, invoiceDecision: 'facturar' } }, { session });
+      }
+    };
+    await make({ key: 'C02', letter: 'A', remitoFilter: { 'payment.method': 'cuenta_corriente' }, payment: { method: 'cuenta_corriente', installments: 1 }, daysAgo: 2 });
+    await make({ key: 'C01', letter: 'B', remitoFilter: { 'payment.method': 'transferencia' }, payment: { method: 'circulo', installments: 3 }, daysAgo: 4 });
+    await make({ key: 'C03', letter: 'B', manualLines: [{ description: 'Kit de ortodoncia (pedido especial)', qty: 1, unitPriceCents: 18_000_000 }], payment: { method: 'circulo', installments: 6 }, daysAgo: 1 });
+    await make({ key: 'C01', letter: 'B', remitoFilter: { 'payment.method': 'contado' }, payment: { method: 'cobrado', installments: 1 }, pendingManual: true, daysAgo: 0 });
+  });
+  return { created: true };
+}

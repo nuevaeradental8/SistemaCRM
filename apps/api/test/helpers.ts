@@ -28,6 +28,9 @@ export function testEnv() {
     SMTP_URL: 'smtp://localhost:1',
     MAIL_FROM: 'Test <test@localhost>',
     UPLOADS_DIR: mkdtempSync(join(tmpdir(), 'ned-uploads-')),
+    // La cola procesa rápido en los tests; ARCA tiene timeout corto (el simulador lo provoca a propósito).
+    JOBS_PROCESS_EVERY_MS: '200',
+    ARCA_TIMEOUT_MS: '800',
   });
 }
 

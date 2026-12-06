@@ -27,11 +27,11 @@ const conflict = () => new AppError('VERSION_CONFLICT', 409, 'Otra persona modif
 const badState = (msg: string) => new AppError('INVALID_STATE_TRANSITION', 409, msg);
 
 /** Emisor congelado al emitir: datos del negocio, banco, pie y copias vigentes (7.11, no retroactivo). */
-export function issuerSnapshot(s: SettingsData, kind: 'remito' | 'presupuesto'): IssuerSnapshot {
+export function issuerSnapshot(s: SettingsData, kind: 'remito' | 'presupuesto' | 'factura'): IssuerSnapshot {
   return {
     business: { ...s.business },
     bank: { ...s.bank },
-    footer: kind === 'remito' ? s.documents.remitoFooter : s.documents.quoteFooter,
+    footer: kind === 'remito' ? s.documents.remitoFooter : kind === 'factura' ? s.documents.invoiceFooter : s.documents.quoteFooter,
     copies: kind === 'remito' ? [...s.documents.remitoCopies] : [],
     showCcBox: s.documents.showCcBox,
     remitoMode: kind === 'remito' ? { mode: s.remito.mode as 'interno' | 'cai', cai: s.remito.cai, caiExpiry: s.remito.caiExpiry } : null,
@@ -206,6 +206,7 @@ export class RemitosService {
       issuer: { business: r.issuer.business, footer: r.issuer.footer, copies: r.issuer.copies, remitoMode: r.issuer.remitoMode },
       state: stateOf(r),
       invoiceDecision: r.invoiceDecision,
+      invoiceId: r.invoiceId ? String(r.invoiceId) : null,
       sends: r.sends.map((x) => ({ channel: x.channel, to: x.to, at: x.at, status: x.status, userName: name(x.userId) })),
       voided: r.voided ? { at: r.voided.at, reason: r.voided.reason, userName: name(r.voided.userId) } : null,
       userName: name(r.userId),

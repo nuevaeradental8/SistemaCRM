@@ -152,14 +152,15 @@ describe('venta de mostrador', () => {
     expect(await t.conn.collection('payments').findOne({ number: r.body.paymentNumber })).toMatchObject({ method: 'debito', cashRegister: true, ledgerEntryId: null });
 
     await reauth(t, admin.token);
-    expect((await api(admin.token).patch('/settings/arca', { cfIdentificationThresholdCents: 100_000 })).status).toBe(200);
+    const arcaNow = (await api(admin.token).get('/settings')).body.arca;
+    expect((await api(admin.token).patch('/settings/arca', { ...arcaNow, cfIdentificationThresholdCents: 100_000 })).status).toBe(200);
     const anon = await api(ventas.token).post('/pos/checkout', sale(cf, [line(p)]));
     expect(anon.status).toBe(400);
     expect(anon.body.details).toEqual({ field: 'buyer' });
     const named = await api(ventas.token).post('/pos/checkout', sale(cf, [line(p)], { buyerName: 'Juan Pérez', buyerDocument: '30111222' }));
     expect(named.status, JSON.stringify(named.body)).toBe(201);
     expect((await api(ventas.token).get(`/remitos/${named.body.remitoId}`)).body.customer).toMatchObject({ name: 'Juan Pérez', cuit: '30111222' });
-    await api(admin.token).patch('/settings/arca', { cfIdentificationThresholdCents: null });
+    await api(admin.token).patch('/settings/arca', { ...arcaNow, cfIdentificationThresholdCents: null });
   });
 
   it('depósito y reparto no venden en mostrador', async () => {
@@ -336,7 +337,7 @@ describe('remitos', () => {
 
 describe('datos de ejemplo', () => {
   it('el seed suma remitos a lo despachado, ventas de mostrador del día, 3 remitos sin facturar de un cliente y una venta en pausa', async () => {
-    const { seedCustomers, seedInventory, seedOrders, seedSales } = await import('../src/cli/example-data');
+    const { seedCustomers, seedInventory, seedInvoices, seedOrders, seedSales } = await import('../src/cli/example-data');
     await t.conn.collection('users').updateOne({ _id: new Types.ObjectId(ventas.id) }, { $set: { email: 'julian@ejemplo.test' } });
     await t.conn.collection('users').updateOne({ _id: new Types.ObjectId(cajero.id) }, { $set: { email: 'sofia@ejemplo.test' } });
     await seedInventory(t.conn);
@@ -352,6 +353,20 @@ describe('datos de ejemplo', () => {
     expect(caja.totals.localCents).toBeGreaterThan(0);
     expect(caja.totals.onAccountCents).toBeGreaterThan(0);
     expect(await t.conn.collection('posDrafts').countDocuments({ paused: true })).toBeGreaterThanOrEqual(1);
+    // Etapa 6: facturas de ejemplo y cuotas del Círculo; Consultorio Sonrisas sigue con sus remitos sin facturar.
+    expect((await seedInvoices(t.conn)).created).toBe(true);
+    expect((await seedInvoices(t.conn)).created).toBe(false);
+    const invs = await t.conn.collection('invoices').find({ example: true }).toArray();
+    expect(invs.map((i) => [i.letter, i.arca.status, i.payment.method]).sort()).toEqual(
+      [
+        ['A', 'autorizado', 'cuenta_corriente'],
+        ['B', 'autorizado', 'circulo'],
+        ['B', 'autorizado', 'circulo'],
+        ['B', 'pendiente_manual', 'cobrado'],
+      ].sort(),
+    );
+    expect(await t.conn.collection('circuloInstallments').countDocuments({ example: true })).toBe(9);
+    expect(await t.conn.collection('remitos').countDocuments({ customerId: sonrisas!._id, invoiceId: null, voided: null })).toBeGreaterThanOrEqual(3);
     // El saldo cacheado coincide con el libro para todos los clientes de ejemplo.
     for (const c of await t.conn.collection('customers').find({ example: true }).toArray()) {
       const last = await t.conn.collection('ledgerEntries').find({ customerId: c._id }).sort({ _id: -1 }).limit(1).next();

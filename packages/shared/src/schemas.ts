@@ -1,3 +1,4 @@
+import { arcaSettingsSchema, circuloSettingsSchema } from './invoices';
 import { z } from 'zod';
 import { creditSettingsSchema, IVA_CONDITIONS, limitsSettingsSchema, salesSettingsSchema } from './customers';
 import { inventorySettingsSchema } from './inventory';
@@ -106,14 +107,6 @@ export const remitoSchema = z
   })
   .strict();
 
-/**
- * ARCA (7.11.2). En la Etapa 5 solo el monto desde el cual se identifica al consumidor final (5.7);
- * el resto de la pestaña llega con la Etapa 6. null = todavía sin definir: no se exige.
- */
-export const arcaSettingsSchema = z
-  .object({ cfIdentificationThresholdCents: z.number().int().min(0).max(100_000_000_000).nullable() })
-  .strict();
-
 export const NOTIFICATION_EVENTS = [
   ['order.whatsapp_new', 'Pedido nuevo por WhatsApp'],
   ['order.over_limit', 'Pedido sobre el tope de cuenta corriente'],
@@ -163,6 +156,7 @@ export const SETTINGS_SECTIONS = {
   quotes: quotesSchema,
   remito: remitoSchema,
   arca: arcaSettingsSchema,
+  circulo: circuloSettingsSchema,
   notifications: notificationsSchema,
   security: securitySchema,
 } as const;

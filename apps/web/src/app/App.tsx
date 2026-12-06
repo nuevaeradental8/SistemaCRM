@@ -26,6 +26,8 @@ const MyRunPage = lazy(() => import('../features/orders/OrdersPage').then((m) =>
 const QuotesPage = lazy(() => import('../features/orders/QuotesPage').then((m) => ({ default: m.QuotesPage })));
 const DeliverySettingsPage = lazy(() => import('../features/settings/DeliveryPage').then((m) => ({ default: m.DeliveryPage })));
 const PosPage = lazy(() => import('../features/pos/PosPage').then((m) => ({ default: m.PosPage })));
+const InvoicesPage = lazy(() => import('../features/billing/InvoicesPage').then((m) => ({ default: m.InvoicesPage })));
+const ArcaSettingsPage = lazy(() => import('../features/settings/ArcaPage').then((m) => ({ default: m.ArcaPage })));
 const RemitosPage = lazy(() => import('../features/billing/RemitosPage').then((m) => ({ default: m.RemitosPage })));
 const AuditPage = lazy(() => import('../features/settings/AuditPage').then((m) => ({ default: m.AuditPage })));
 
@@ -91,12 +93,15 @@ export function App() {
                     <Route path="/mostrador" element={<RequirePermission perm="pos.sell"><PosPage /></RequirePermission>} />
                     <Route path="/facturacion/remitos" element={<RequirePermission perm="orders.dispatch"><RemitosPage /></RequirePermission>} />
                     <Route path="/facturacion/remitos/:id" element={<RequirePermission perm="orders.dispatch"><RemitosPage /></RequirePermission>} />
+                    <Route path="/facturacion/facturas" element={<RequirePermission perm="invoices.issue"><InvoicesPage /></RequirePermission>} />
+                    <Route path="/facturacion/facturas/:id" element={<RequirePermission perm="invoices.issue"><InvoicesPage /></RequirePermission>} />
                     <Route path="/facturacion/cobranzas" element={<RequirePermission perm="payments.register"><CollectionsPage /></RequirePermission>} />
                     <Route path="/facturacion/manual" element={<RequirePermission perm="account.adjust"><AdjustmentsPage /></RequirePermission>} />
                     <Route path="/cuenta" element={<AccountPage />} />
                     <Route path="/configuracion" element={<Navigate to="/configuracion/negocio" replace />} />
                     <Route path="/configuracion/negocio" element={<RequirePermission perm="settings.manage"><BusinessPage /></RequirePermission>} />
                     <Route path="/configuracion/ventas" element={<RequirePermission perm="settings.manage"><SalesSettingsPage /></RequirePermission>} />
+                    <Route path="/configuracion/arca" element={<RequirePermission perm="settings.manage"><ArcaSettingsPage /></RequirePermission>} />
                     <Route path="/configuracion/reparto" element={<RequirePermission perm="settings.manage"><DeliverySettingsPage /></RequirePermission>} />
                     <Route path="/configuracion/usuarios" element={<RequirePermission perm="users.manage"><UsersPage /></RequirePermission>} />
                     <Route path="/configuracion/inventario" element={<RequirePermission perm="settings.manage"><InventorySettingsPage /></RequirePermission>} />

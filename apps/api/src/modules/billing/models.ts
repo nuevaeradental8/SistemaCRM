@@ -100,6 +100,7 @@ export interface PosDraftDoc {
   posMethod: string;
   buyerName: string;
   buyerDocument: string;
+  docChoice?: string;
   paused: boolean;
   pausedAt: Date | null;
   updatedAt: Date;
@@ -114,6 +115,7 @@ export const posDraftSchema = new Schema<PosDraftDoc>(
     posMethod: { type: String, default: 'efectivo' },
     buyerName: { type: String, default: '' },
     buyerDocument: { type: String, default: '' },
+    docChoice: { type: String, default: 'remito' },
     paused: { type: Boolean, default: false },
     pausedAt: { type: Date, default: null },
   },

@@ -35,7 +35,15 @@ export class SettingsService implements OnModuleInit {
   }
 
   async get(): Promise<SettingsData> {
-    this.cache ??= await this.model.findById('main').lean<SettingsData>().orFail();
+    if (!this.cache) {
+      const s = await this.model.findById('main').lean<SettingsData>().orFail();
+      // Claves nuevas de una sección que ya existía (p. ej. `arca` en la Etapa 6): toman su valor por defecto.
+      for (const [k, def] of Object.entries(DEFAULT_SETTINGS)) {
+        const cur = (s as Record<string, unknown>)[k];
+        if (cur && typeof cur === 'object' && !Array.isArray(cur)) (s as Record<string, unknown>)[k] = { ...def, ...cur };
+      }
+      this.cache = s;
+    }
     return this.cache;
   }
 
@@ -67,6 +75,8 @@ export class SettingsService implements OnModuleInit {
       posPaymentMethods: s.sales.paymentMethods.filter((m) => m.active && (m.channels as string[]).includes('mostrador')).map(({ key, label }) => ({ key, label })),
       barcodeScanner: s.inventory.barcodeScanner,
       cfIdentificationThresholdCents: s.arca.cfIdentificationThresholdCents,
+      // Etapa 6: recargos del Círculo para la vista previa de la factura.
+      circuloSurcharges: s.circulo.surcharges,
     };
   }
 
@@ -213,6 +223,14 @@ export async function ensureSettings(model: Model<SettingsData>) {
     },
     { upsert: true },
   );
+  // Los campos "a confirmar" que suma una etapa en una sección que ya existía (p. ej. `arca` en la Etapa 6).
+  for (const key of DEFAULT_TO_CONFIRM) {
+    const [sec, field] = key.split('.') as [keyof typeof DEFAULT_SETTINGS, string];
+    await model.updateOne(
+      { _id: 'main', [sec]: op({ $exists: true }), [key]: op({ $exists: false }) },
+      { $set: { [key]: (DEFAULT_SETTINGS[sec] as Record<string, unknown>)[field] }, $addToSet: { toConfirm: key } },
+    );
+  }
   // Las secciones que suma cada etapa se agregan con su valor por defecto en bases ya existentes.
   for (const [key, value] of Object.entries({ ...DEFAULT_SETTINGS, catalogLists: DEFAULT_CATALOG_LISTS })) {
     const pending = DEFAULT_TO_CONFIRM.filter((k) => k.startsWith(`${key}.`));

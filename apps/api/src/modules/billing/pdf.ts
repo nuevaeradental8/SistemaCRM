@@ -1,5 +1,7 @@
-import { formatARS } from '@ned/shared';
+import { formatARS, invoiceTotals, vatOf } from '@ned/shared';
 import PDFDocument from 'pdfkit';
+import QRCode from 'qrcode';
+import type { InvoiceDoc } from '../invoicing/models';
 import type { LineItemDoc, TotalsDoc } from '../orders/models';
 import type { IssuerSnapshot, PartySnapshot, RemitoDoc } from './models';
 
@@ -24,6 +26,8 @@ export interface DocData {
   signatures: boolean;
   copies: (string | null)[];
   footer: string;
+  /** Factura: CAE y su vencimiento, y el código QR de ARCA (RG 4892). */
+  cae?: { cae: string; expiry: string; qr: Buffer | null } | null;
 }
 
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -158,6 +162,13 @@ export function renderDoc(d: DocData, logo: Buffer | null = null): Promise<Buffe
         T(t, a, 266, { size: 7.5, color: MUTED });
       }
     }
+    if (d.cae !== undefined) {
+      line(15, 258, 195, 258, '#9AA6AA', 0.3);
+      if (d.cae?.qr) doc.image(d.cae.qr, 15 * MM, 260 * MM, { width: 24 * MM });
+      const x = d.cae?.qr ? 43 : 15;
+      T(d.cae ? `CAE: ${d.cae.cae}   Vto. CAE: ${d.cae.expiry}` : 'CAE: pendiente de autorización de ARCA', x, 268, { size: 9, font: 'Courier', width: 120 });
+      T(d.cae ? 'Comprobante autorizado por ARCA' : 'Sin CAE: no es válido como comprobante', x, 274, { size: 7.5, color: MUTED, width: 120 });
+    }
     T([d.issuer.name, d.issuer.email].filter(Boolean).join(' · '), 105, 288, { size: 7, color: '#969696', align: 'center', width: 180 });
   }
   doc.end();
@@ -241,5 +252,72 @@ export function quoteDocData(
     signatures: false,
     copies: [null],
     footer: issuer.footer,
+  };
+}
+
+/** 12.3 Factura / nota de crédito: letra y código, CAE, QR de ARCA, remitos incluidos y leyenda de transparencia en las B. */
+export async function invoiceDocData(i: InvoiceDoc, associatedLabel: string | null): Promise<DocData> {
+  const title = i.type === 'factura' ? 'FACTURA' : i.type === 'nota_credito' ? 'NOTA DE CRÉDITO' : 'NOTA DE DÉBITO';
+  const t = i.totals;
+  const vatLabel = (rate: number) => `IVA ${String(rate / 100).replace('.', ',')}%`;
+  // En la A los importes van sin IVA; en la B, con IVA incluido.
+  const grossB = invoiceTotals(i.lines, 0).totalCents;
+  const totals: [string, number, boolean?][] =
+    i.letter === 'A'
+      ? [
+          ...(i.discountPct ? ([['Subtotal', t.grossCents], [`Descuento ${i.discountPct}%`, -t.discountCents]] as [string, number][]) : []),
+          ['Neto gravado', t.netCents],
+          ...t.vat.map((v) => [vatLabel(v.rate), v.vatCents] as [string, number]),
+          ['Total', t.totalCents, true],
+        ]
+      : [...(i.discountPct ? ([['Subtotal', grossB], [`Descuento ${i.discountPct}%`, t.totalCents - grossB]] as [string, number][]) : []), ['Total', t.totalCents, true]];
+  const pay =
+    i.payment.method === 'circulo'
+      ? `Círculo Odontológico · ${i.payment.installments} cuota(s) de ${formatARS(i.payment.installmentCents)}`
+      : i.payment.method === 'cuenta_corriente'
+        ? 'Cuenta corriente'
+        : 'Contado';
+  let qr: Buffer | null = null;
+  if (i.arca.status === 'autorizado' && i.arca.cae && i.number) {
+    const date = i.arca.cbteDate ?? '';
+    const payload = {
+      ver: 1,
+      fecha: date.length === 8 ? `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}` : date,
+      cuit: Number(i.issuer.arcaCuit || 0),
+      ptoVta: i.pointOfSale,
+      tipoCmp: i.cbteTipo,
+      nroCmp: i.number,
+      importe: i.totals.totalCents / 100,
+      moneda: 'PES',
+      ctz: 1,
+      tipoDocRec: i.receptor.docTipo,
+      nroDocRec: Number(i.receptor.docNro),
+      tipoCodAut: 'E',
+      codAut: Number(i.arca.cae),
+    };
+    qr = await QRCode.toBuffer(`https://www.arca.gob.ar/fe/qr/?p=${Buffer.from(JSON.stringify(payload)).toString('base64')}`, { margin: 0, width: 240 });
+  }
+  return {
+    title,
+    letter: i.letter,
+    code: String(i.cbteTipo).padStart(2, '0'),
+    legend: i.arca.status === 'autorizado' ? null : 'Pendiente de autorización de ARCA',
+    number: i.formatted,
+    date: dateAR(i.issuedAt),
+    issuer: i.issuer.business,
+    party: { label: 'Cliente', name: i.customer.name, lines: partyLines(i.customer) },
+    meta: [
+      ['Condición de venta', pay],
+      ...(i.remitoNumbers.length ? ([['Remitos', i.remitoNumbers.map((r) => `R ${r}`).join(', ')]] as [string, string][]) : []),
+      ...(associatedLabel ? ([['Comprobante asociado', associatedLabel]] as [string, string][]) : []),
+    ],
+    items: i.lines.map((l) => ({ code: l.sku, desc: l.description, qty: l.qty, unitCents: i.letter === 'A' ? l.unitPriceCents : l.unitPriceCents + vatOf(l.unitPriceCents, l.vatRate), amountCents: i.letter === 'A' ? l.netCents : l.netCents + vatOf(l.netCents, l.vatRate) })),
+    totals,
+    cc: null,
+    notes: i.letter === 'B' ? [`Régimen de Transparencia Fiscal al Consumidor (Ley 27.743) · IVA contenido: ${formatARS(t.vatCents)}`] : [],
+    signatures: false,
+    copies: [null],
+    footer: i.issuer.footer,
+    cae: i.arca.status === 'autorizado' && i.arca.cae ? { cae: i.arca.cae, expiry: i.arca.caeExpiry ? dateAR(`${i.arca.caeExpiry}T12:00:00-03:00`) : '', qr } : null,
   };
 }

@@ -457,3 +457,7 @@ td.c, th.c { text-align: center; }
 .doc .tot .big{font-family:var(--f-display);font-weight:700;font-size:18px}
 .doc .cae{margin-top:14px;padding-top:10px;border-top:1px dashed #9AA6AA;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:var(--f-mono);font-size:11.5px}
 .doc .muted{color:#5A666B}
+/* Etapa 6: enlaces con forma de segmento (Remitos | Facturas) */
+.seg a { white-space: nowrap; background: var(--surface); padding: 6px 12px; font-weight: 600; border-right: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.seg a:last-child { border-right: 0; }
+.seg a.on { background: var(--accent); color: var(--accent-ink); }

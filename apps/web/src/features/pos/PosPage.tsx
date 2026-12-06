@@ -16,14 +16,19 @@ import { useAddFromLookup, usePriceLookup, type LookupHit } from '../price-looku
 import { useCashRegister, usePaused, type PosDraft, type PosItem, type SaleResult } from '../billing/api';
 
 type Sale = Omit<PosDraft, 'id' | 'consumidorFinalId'>;
-const EMPTY: Sale = { customerId: null, items: [], discountPct: 0, posMethod: 'efectivo', buyerName: '', buyerDocument: '' };
+const EMPTY: Sale = { customerId: null, items: [], discountPct: 0, posMethod: 'efectivo', buyerName: '', buyerDocument: '', docChoice: 'remito' };
 const pesos = (c: number) => String(c / 100).replace('.', ',');
 const toCents = (s: string) => {
   const n = Number(s.replace(/\./g, '').replace(',', '.'));
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
 };
 const newKey = () => crypto.randomUUID();
-const toInput = (s: Sale) => ({ ...s, items: s.items.map(({ productId, variantId, qty, unitPriceCents, discountPct }) => ({ productId, variantId, qty, unitPriceCents, discountPct })) });
+const DOC_CHOICES = [
+  ['remito', 'Solo remito'],
+  ['remito_factura_a', 'Remito + Fact. A'],
+  ['remito_factura_b', 'Remito + Fact. B'],
+] as const;
+const toInput = (s: Sale) => ({ ...s, docChoice: s.docChoice ?? 'remito', items: s.items.map(({ productId, variantId, qty, unitPriceCents, discountPct }) => ({ productId, variantId, qty, unitPriceCents, discountPct })) });
 
 /** 7.5 Mostrador: lector de códigos, venta en curso guardada en el servidor, ventas en pausa, cobro con remito y caja del día. */
 export function PosPage() {
@@ -54,7 +59,7 @@ export function PosPage() {
 
   // Primera carga: la venta en curso del servidor (sobrevive a recargas, cambios de pantalla y al bloqueo).
   useEffect(() => {
-    if (loaded.data && !sale) setSale({ customerId: loaded.data.customerId, items: loaded.data.items, discountPct: loaded.data.discountPct, posMethod: loaded.data.posMethod, buyerName: loaded.data.buyerName, buyerDocument: loaded.data.buyerDocument });
+    if (loaded.data && !sale) setSale({ customerId: loaded.data.customerId, items: loaded.data.items, discountPct: loaded.data.discountPct, posMethod: loaded.data.posMethod, buyerName: loaded.data.buyerName, buyerDocument: loaded.data.buyerDocument, docChoice: loaded.data.docChoice ?? 'remito' });
   }, [loaded.data, sale]);
 
   // 5.18: se guarda sola ~500 ms después de cada cambio.
@@ -237,7 +242,7 @@ export function PosPage() {
     try {
       if (s.items.length || dirty.current) await save(s);
       const d = await api<PosDraft>(`/pos/resume/${id}`, { method: 'POST' });
-      reset({ customerId: d.customerId, items: d.items, discountPct: d.discountPct, posMethod: d.posMethod, buyerName: d.buyerName, buyerDocument: d.buyerDocument });
+      reset({ customerId: d.customerId, items: d.items, discountPct: d.discountPct, posMethod: d.posMethod, buyerName: d.buyerName, buyerDocument: d.buyerDocument, docChoice: d.docChoice ?? 'remito' });
       await qc.invalidateQueries({ queryKey: ['pos-paused'] });
       toast('Venta retomada');
     } catch (e) {
@@ -443,7 +448,17 @@ export function PosPage() {
           </div>
           <div className="panel-b stack" style={{ gap: 12 }}>
             <Field label="Cliente">
-              <select value={s.customerId ?? ''} onChange={(e) => change((cur) => ({ ...cur, customerId: e.target.value || null, posMethod: e.target.value === cfId && cur.posMethod === 'cuenta_corriente' ? 'efectivo' : cur.posMethod }))}>
+              <select
+                value={s.customerId ?? ''}
+                onChange={(e) =>
+                  change((cur) => ({
+                    ...cur,
+                    customerId: e.target.value || null,
+                    posMethod: e.target.value === cfId && cur.posMethod === 'cuenta_corriente' ? 'efectivo' : cur.posMethod,
+                    docChoice: e.target.value === cfId && cur.docChoice === 'remito_factura_a' ? 'remito_factura_b' : cur.docChoice,
+                  }))
+                }
+              >
                 <option value="">Elegí un cliente…</option>
                 {cfId && <option value={cfId}>Consumidor final</option>}
                 {customers.map((c) => (
@@ -463,11 +478,24 @@ export function PosPage() {
                 </Field>
               </div>
             )}
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span className="sub2" style={{ fontWeight: 600 }}>
+            <div>
+              <div className="sub2" style={{ fontWeight: 600, marginBottom: 6 }}>
                 Comprobante
-              </span>
-              <span className="pill p-acc">Solo remito</span>
+              </div>
+              <div className="seg compact" role="group" aria-label="Comprobante">
+                {DOC_CHOICES.map(([k, l]) => (
+                  <button
+                    key={k}
+                    className={s.docChoice === k ? 'on' : ''}
+                    aria-pressed={(s.docChoice ?? 'remito') === k}
+                    disabled={k === 'remito_factura_a' && isCF}
+                    title={k === 'remito_factura_a' && isCF ? 'A consumidor final se emite factura B' : undefined}
+                    onClick={() => change((cur) => ({ ...cur, docChoice: k }))}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
             </div>
             <div>
               <div className="sub2" style={{ fontWeight: 600, marginBottom: 6 }}>
@@ -565,7 +593,7 @@ export function PosPage() {
               </div>
             )}
             <button className="btn pri" style={{ justifyContent: 'center', padding: 11 }} disabled={!!cantCharge || busy} onClick={() => checkout()} data-write>
-              {cantCharge ?? (busy ? 'Cobrando…' : 'Cobrar y emitir remito')}
+              {cantCharge ?? (busy ? 'Cobrando…' : s.docChoice && s.docChoice !== 'remito' ? `Cobrar · remito + factura ${s.docChoice === 'remito_factura_a' ? 'A' : 'B'}` : 'Cobrar y emitir remito')}
             </button>
             <div className="posalt">
               <button className="btn sm" disabled={!s.customerId || isCF || !can('orders.create')} title={isCF ? 'Elegí un cliente registrado' : undefined} onClick={() => toEditor('pedido')}>
@@ -589,6 +617,12 @@ export function PosPage() {
               <div className="banner" style={{ margin: 0, flexDirection: 'column', alignItems: 'stretch', gap: 4, background: 'var(--ok-soft)', color: 'var(--ok)' }} role="status">
                 <b>Última venta: {last.orderNumber}</b>
                 <span>Remito R {last.remitoNumber}</span>
+                {last.invoiceId && (
+                  <span>
+                    Factura: {last.invoiceStatus === 'pendiente_manual' ? 'pendiente de cargar en ARCA' : 'solicitando CAE…'}{' '}
+                    {can('invoices.issue') && <Link to={`/facturacion/facturas/${last.invoiceId}`}>Ver factura</Link>}
+                  </span>
+                )}
                 <span>
                   {formatARS(last.totalCents)} · {last.posMethodLabel}
                   {last.changeCents > 0 && ` · vuelto ${formatARS(last.changeCents)}`}

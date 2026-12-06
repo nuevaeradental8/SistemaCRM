@@ -8,6 +8,7 @@ import { Empty } from '../../components/ui';
 import { fmtDateTime } from '../../lib/format';
 import { creditPill, useAdjustments, useCustomers, useCustomerSummary, usePayments } from '../customers/api';
 import { AdjustmentForm, PaymentModal, VoidModal } from '../customers/Modals';
+import { AccumulatedPanel, ManualInvoicePanel } from './InvoiceForms';
 
 const TABS = SECTIONS.find((s) => s.id === 'facturacion')!.tabs;
 const fmtDate = (d: string) => fmtDateTime(d).split(' ')[0]!.replace(',', '');
@@ -195,7 +196,7 @@ export function CollectionsPage() {
 
 const kindLabel = (k: string) => (k === 'monto_pendiente' ? 'Monto pendiente' : (ADJUSTMENT_KINDS.find(([x]) => x === k)?.[1] ?? k));
 
-/** 7.9 Factura manual y ajustes (Etapa 3): monto pendiente, descuento y acreditación. Facturar remitos y factura manual: Etapas 5 y 6. */
+/** 7.9 Factura manual y ajustes: facturar remitos acumulados, factura manual, y monto pendiente, descuento y acreditación. */
 export function AdjustmentsPage() {
   const { can } = useAuth();
   const list = useAdjustments();
@@ -203,24 +204,18 @@ export function AdjustmentsPage() {
   return (
     <>
       <SectionHeader title="Facturación y cobros" tabs={TABS} />
-      <div className="grid2">
-        <section className="panel">
-          <div className="panel-h">
-            <h2>Movimiento manual</h2>
-          </div>
-          <div className="panel-b">{can('account.adjust') ? <AdjustmentForm id="adj-inline" /> : <Empty title="No tenés permiso para registrar ajustes" />}</div>
-        </section>
-        <section className="panel">
-          <div className="panel-h">
-            <h2>Facturas</h2>
-          </div>
-          <div className="panel-b stack">
-            <p className="sub" style={{ margin: 0 }}>
-              Facturar remitos acumulados (con descuento o cuotas del Círculo) y la factura manual con renglones libres llegan con ARCA, en la Etapa 6.
-            </p>
-          </div>
-        </section>
-      </div>
+      {can('invoices.issue') && (
+        <div className="grid2" style={{ marginBottom: 16 }}>
+          <AccumulatedPanel />
+          <ManualInvoicePanel />
+        </div>
+      )}
+      <section className="panel">
+        <div className="panel-h">
+          <h2>Movimiento manual</h2>
+        </div>
+        <div className="panel-b">{can('account.adjust') ? <AdjustmentForm id="adj-inline" /> : <Empty title="No tenés permiso para registrar ajustes" />}</div>
+      </section>
       <section className="panel" style={{ marginTop: 16 }}>
         <div className="panel-h">
           <h2>Historial de ajustes</h2>

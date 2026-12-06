@@ -210,6 +210,15 @@ export function OrderEditor({ draft, onClose, onSaved }: { draft: Draft; onClose
           )}
         </div>
 
+        {/* 7.1: primero el buscador y debajo los productos elegidos. */}
+        {picking ? (
+          <ProductPicker onPick={add} onClose={() => setPicking(false)} />
+        ) : (
+          <button type="button" className="btn sm" onClick={() => setPicking(true)} style={{ alignSelf: 'flex-start' }}>
+            + Agregar producto
+          </button>
+        )}
+
         <div className="elines" role="list" aria-label="Renglones">
           {lines.map((l, i) => {
             const p = products.get(l.productId);
@@ -257,14 +266,8 @@ export function OrderEditor({ draft, onClose, onSaved }: { draft: Draft; onClose
           {lines.length === 0 && <p className="sub">Agregá productos con el buscador.</p>}
         </div>
 
-        {picking ? <ProductPicker onPick={add} onClose={() => setPicking(false)} /> : null}
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div className="row">
-            {!picking && (
-              <button type="button" className="btn sm" onClick={() => setPicking(true)}>
-                + Agregar producto
-              </button>
-            )}
             <button type="button" className="btn sm" onClick={useListPrices} disabled={lines.length === 0}>
               Usar precios de lista
             </button>

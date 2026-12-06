@@ -20,8 +20,9 @@ import type { OrderDoc } from '../orders/models';
 import { SettingsService } from '../settings/settings.service';
 import type { PosDraftDoc } from './models';
 import { issueRemito } from './remitos';
+import { InvoicesService } from '../invoicing/invoices';
 
-const EMPTY: PosDraftInput = { customerId: null, items: [], discountPct: 0, posMethod: 'efectivo', buyerName: '', buyerDocument: '' };
+const EMPTY: PosDraftInput = { customerId: null, items: [], discountPct: 0, posMethod: 'efectivo', buyerName: '', buyerDocument: '', docChoice: 'remito' };
 
 /** Mostrador (6.5, 7.5): venta en curso, ventas en pausa, cobro y caja del día. */
 @Injectable()
@@ -34,6 +35,7 @@ export class PosService {
     @InjectConnection() private readonly conn: Connection,
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
+    private readonly invoices: InvoicesService,
   ) {}
 
   // ---------- venta en curso y en pausa (5.18) ----------
@@ -74,6 +76,7 @@ export class PosService {
       posMethod: d.posMethod,
       buyerName: d.buyerName,
       buyerDocument: d.buyerDocument,
+      docChoice: d.docChoice ?? 'remito',
       updatedAt: d.updatedAt,
     };
   }
@@ -148,6 +151,12 @@ export class PosService {
   // ---------- 6.5 cobrar [CRÍTICO] ----------
 
   async checkout(input: PosCheckoutInput, key: string | undefined, who: Who) {
+    const r = await this.checkoutTx(input, key, who);
+    if (r.invoiceId) await this.invoices.enqueue(r.invoiceId, r.invoiceStatus!);
+    return r;
+  }
+
+  private checkoutTx(input: PosCheckoutInput, key: string | undefined, who: Who) {
     return idempotent(this.conn, who.userId, key, async (session) => {
       const s = await this.settings.get();
       const c = await this.customers.findById(input.customerId).session(session).lean<CustomerDoc>();
@@ -202,6 +211,16 @@ export class PosService {
       };
       // 6.5.4: el remito siempre.
       const remito = await issueRemito(this.conn, session, { order, customer: c, settings: s, delivery: 'Retira en el local', who, limit });
+      // 6.5.5: remito + factura A/B (el CAE se pide después del commit).
+      const docChoice = input.docChoice ?? 'remito';
+      const invoice =
+        docChoice === 'remito'
+          ? null
+          : await this.invoices.fromRemitosInTx(
+              session,
+              { customerId: String(c._id), remitoIds: [String(remito.remitoId)], letter: docChoice === 'remito_factura_a' ? 'A' : 'B', discountPct: 0, payment: { method: onAccount ? 'cuenta_corriente' : 'cobrado' } },
+              who,
+            );
       const now = new Date();
       // 6.5.6: pago inmediato → cobro que entra a la caja con origen "local" (y su asiento si el cliente tiene libro).
       let paymentNumber: string | null = null;
@@ -272,6 +291,8 @@ export class PosService {
         posMethodLabel: method.label,
         changeCents: input.posMethod === 'efectivo' && input.cashReceivedCents ? input.cashReceivedCents - totals.totalCents : 0,
         customerName: c.system && input.buyerName ? input.buyerName : c.name,
+        invoiceId: invoice?.id ?? null,
+        invoiceStatus: invoice?.status ?? null,
       };
     });
   }
