@@ -262,6 +262,9 @@ describe('tandas y entregas', () => {
     const del = await api(cristian.token).post(`/orders/${o.id}/deliver`, { version: cur.version, time: '12:40', receivedBy: 'Recepción', collectedWith: 'efectivo' });
     expect(del.status, JSON.stringify(del.body)).toBe(201);
     expect(del.body).toMatchObject({ status: 'entregado', delivery: expect.objectContaining({ compliance: 'tarde', lateMinutes: 40, onTime: false, receivedBy: 'Recepción' }) });
+    // Se registra con el día real, no con el de la tanda (que es mañana).
+    const dayAR = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(d);
+    expect(dayAR(new Date(del.body.delivery.deliveredAt))).toBe(dayAR(new Date()));
     const pay = await t.conn.collection('payments').findOne({ _id: new Types.ObjectId(del.body.delivery.paymentId) });
     expect(pay).toMatchObject({ kind: 'cobro', method: 'efectivo', amountCents: 12_100, origin: 'pedidos', cashRegister: true, ledgerEntryId: null });
     expect(await t.conn.collection('ledgerEntries').countDocuments({ customerId: pay!.customerId })).toBe(0);

@@ -348,7 +348,8 @@ export class OrdersService {
       if (who.role === 'reparto' && String(run.driverUserId) !== who.userId) throw notFound('No existe ese pedido');
       const { lateToleranceMin } = (await this.settings.get()).delivery;
       const time = input.time ?? timeAR();
-      const deliveredAt = input.time ? new Date(`${run.date}T${input.time}:00-03:00`) : new Date();
+      // La hora es del día en que se registra (la tanda puede entregarse antes o después de su fecha).
+      const deliveredAt = input.time ? new Date(`${todayAR()}T${input.time}:00-03:00`) : new Date();
       const { compliance, lateMinutes } = deliveryCompliance(time, run.windowFrom, run.windowTo, lateToleranceMin);
       const set: Record<string, unknown> = {
         status: 'entregado',

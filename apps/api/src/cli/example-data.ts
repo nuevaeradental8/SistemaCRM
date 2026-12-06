@@ -341,7 +341,8 @@ export async function seedOrders(conn: Connection, userId: Types.ObjectId | null
         ],
         { session },
       );
-      await conn.model('Order').updateOne({ _id }, { $set: { createdAt } }, { session, timestamps: false });
+      // createdAt es inmutable para Mongoose: la fecha de ejemplo se escribe directo en la colección.
+      await conn.collection('orders').updateOne({ _id }, { $set: { createdAt } }, { session });
       if (o.quote) await conn.model('Quote').updateOne({ _id: quoteIds.get(o.quote) }, { $set: { orderId: _id } }, { session });
     }
   });

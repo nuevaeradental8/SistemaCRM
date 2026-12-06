@@ -175,6 +175,7 @@ describe('datos de ejemplo', () => {
     const orders = await t.conn.collection('orders').find({ example: true }).toArray();
     expect(new Set(orders.map((o) => o.status))).toEqual(new Set(['nuevo', 'preparando', 'en_tanda', 'entregado']));
     expect(await t.conn.collection('deliveryRuns').countDocuments({ example: true })).toBe(5);
+    expect(orders.filter((o) => o.status === 'entregado').every((o) => o.createdAt < new Date(Date.now() - 86_400_000))).toBe(true);
     const quotes = (await api(ventas.token).get('/quotes')).body.items as Quote[];
     const ex = quotes.filter((q) => ['borrador', 'enviado', 'aceptado', 'rechazado', 'vencido', 'convertido'].includes(q.status));
     expect(new Set(ex.map((q) => q.status)).size).toBe(6);
