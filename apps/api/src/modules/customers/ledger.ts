@@ -110,8 +110,9 @@ export async function idempotent<T>(conn: Connection, userId: string, key: strin
       return result;
     });
   } catch (e) {
-    // Dos pedidos simultáneos con la misma clave: el segundo choca con el índice único y devuelve lo del primero.
-    if ((e as { code?: number }).code === 11000 && id) {
+    // Dos pedidos simultáneos con la misma clave: el segundo choca (índice único, conflicto de escritura o una
+    // validación que ya ve lo que hizo el primero). Si la clave ya tiene respuesta guardada, se devuelve esa.
+    if (id) {
       const r = await stored();
       if (r !== null) return r;
     }

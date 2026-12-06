@@ -17,7 +17,7 @@ export const useSync = () => useContext(Ctx);
 const QUERIES_BY_ENTITY: Record<string, string[][]> = {
   settings: [['settings'], ['settings-public'], ['settings-history'], ['devices'], ['catalog-lists']],
   user: [['users']],
-  product: [['products'], ['price-lookup'], ['distributors'], ['catalog-lists']],
+  product: [['products'], ['price-lookup'], ['distributors'], ['catalog-lists'], ['replenishment']],
   distributor: [['distributors'], ['products']],
   stockMovement: [['stockMovement']],
   priceChange: [['priceChange']],
@@ -31,6 +31,8 @@ const QUERIES_BY_ENTITY: Record<string, string[][]> = {
   remito: [['remitos'], ['remito'], ['orders'], ['pending-remitos']],
   invoice: [['invoices'], ['invoice'], ['remitos'], ['remito'], ['pending-remitos'], ['ledger'], ['customer'], ['customers']],
   circuloInstallment: [['circulo']],
+  purchaseOrder: [['purchase-orders'], ['replenishment']],
+  goodsReceipt: [['goods-receipts'], ['purchase-orders'], ['replenishment']],
   // La venta en curso no se invalida (se pisaría lo que se está cargando): solo la lista de pausadas.
   posDraft: [['pos-paused']],
 };

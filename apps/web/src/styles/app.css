@@ -461,3 +461,7 @@ td.c, th.c { text-align: center; }
 .seg a { white-space: nowrap; background: var(--surface); padding: 6px 12px; font-weight: 600; border-right: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .seg a:last-child { border-right: 0; }
 .seg a.on { background: var(--accent); color: var(--accent-ink); }
+
+/* Etapa 7: ingreso de mercadería */
+.recline.unassigned { border-color: var(--warn); background: var(--warn-soft); }
+.picker .results { max-height: 260px; overflow: auto; }

@@ -5,7 +5,7 @@ import { hashSecret } from '../modules/auth/password';
 import { ensureSettings } from '../modules/settings/settings.service';
 import type { SettingsData } from '../modules/settings/settings.model';
 import type { Types } from 'mongoose';
-import { seedCustomers, seedInventory, seedInvoices, seedOrders, seedSales } from './example-data';
+import { seedCustomers, seedInventory, seedInvoices, seedOrders, seedPurchasing, seedSales } from './example-data';
 import { connect, run } from './db';
 
 const USERS = [
@@ -51,6 +51,8 @@ void run(async () => {
   console.log(pos.created ? '✓ Mostrador: ventas del día, 3 remitos sin facturar de C05 y una venta en pausa' : '· Ventas de mostrador de ejemplo ya cargadas');
   const fac = await seedInvoices(conn);
   console.log(fac.created ? '✓ Facturas: A, B, Círculo en 3 y 6 cuotas y una pendiente de cargar en ARCA (CAE de ejemplo)' : '· Facturas de ejemplo ya cargadas');
+  const comp = await seedPurchasing(conn, marina?._id ?? null);
+  console.log(comp.created ? '✓ Compras: un pedido pendiente a un distribuidor y otro recibido con su ingreso' : '· Compras de ejemplo ya cargadas');
   console.log('\nContraseña: SEED_PASSWORD del .env · PIN: SEED_PIN del .env');
   await conn.close();
 });

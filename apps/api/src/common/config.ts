@@ -31,6 +31,9 @@ const schema = z.object({
   ARCA_WSFE_URL: z.string().url().optional(),
   ARCA_TIMEOUT_MS: z.coerce.number().int().min(100).default(20_000),
   // Cola de tareas (Agenda): cada cuánto busca trabajos. `0` = no procesa (CLI).
+  // IA (10.6): valores iniciales; después se administra desde Configuración. `fake` = proveedor simulado (tests).
+  LLM_PROVIDER: z.enum(['anthropic', 'fake']).default('anthropic'),
+  LLM_API_KEY: z.string().min(1).optional(),
   JOBS_PROCESS_EVERY_MS: z.coerce.number().int().min(0).default(3_000),
 });
 

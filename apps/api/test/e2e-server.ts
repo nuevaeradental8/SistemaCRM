@@ -37,6 +37,8 @@ async function main() {
     ARCA_WSFE_URL: sim.url,
     ARCA_TIMEOUT_MS: '1500',
     JOBS_PROCESS_EVERY_MS: '300',
+    // Lectura de comprobantes con el proveedor de IA simulado (sin servicios externos).
+    LLM_PROVIDER: 'fake',
   });
 
   const { AppModule } = await import('../src/app.module');
@@ -56,12 +58,13 @@ async function main() {
     { name: 'Hernán', email: 'hernan@ejemplo.test', role: 'deposito', passwordHash, pinHash, example: true },
     { name: 'Cristian', email: 'cristian@ejemplo.test', role: 'reparto', passwordHash, pinHash, example: true },
   ]);
-  const { seedCustomers, seedInventory, seedInvoices, seedOrders, seedSales } = await import('../src/cli/example-data');
+  const { seedCustomers, seedInventory, seedInvoices, seedOrders, seedPurchasing, seedSales } = await import('../src/cli/example-data');
   await seedInventory(conn);
   await seedCustomers(conn);
   await seedOrders(conn);
   await seedSales(conn);
   await seedInvoices(conn);
+  await seedPurchasing(conn);
   // ARCA por webservice contra el simulador, con un certificado autofirmado.
   await conn.collection('settings').updateOne({ _id: 'main' as never }, { $set: { 'arca.mode': 'webservice', 'arca.cuit': '20123456786' } });
   const { ArcaService } = await import('../src/modules/invoicing/arca.service');

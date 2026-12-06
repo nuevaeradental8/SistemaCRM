@@ -41,3 +41,13 @@ describe('facturas', () => {
     expect(receptorDoc('')).toEqual({ docTipo: 99, docNro: '0' });
   });
 });
+
+import { suggestedQty } from './purchasing';
+describe('reposición', () => {
+  it('sugerido = mínimo × factor − stock − en camino, sin negativos', () => {
+    expect(suggestedQty(20, 2, 12, 0)).toBe(28);
+    expect(suggestedQty(20, 1, 12, 5)).toBe(3);
+    expect(suggestedQty(20, 1, 30, 0)).toBe(0);
+    expect(suggestedQty(5, 1.5, 0, 0)).toBe(8);
+  });
+});

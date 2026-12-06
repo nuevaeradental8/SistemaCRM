@@ -581,3 +581,59 @@ export async function seedInvoices(conn: Connection) {
   });
   return { created: true };
 }
+
+// ---------- Etapa 7: reposición y compras ----------
+
+/**
+ * Pedidos a distribuidores de ejemplo: uno pendiente a Descartables del Atlántico (guantes L y XL, bajo el mínimo)
+ * y uno ya recibido de Pampa Insumos con su ingreso IN-0001 (que sumó stock con su movimiento). Idempotente.
+ */
+export async function seedPurchasing(conn: Connection, userId: Types.ObjectId | null = null) {
+  if (await conn.model('PurchaseOrder').exists({ example: true })) return { created: false };
+  const { nextNumber } = await import('../common/counters');
+  const dist = async (key: string) => (await conn.model('Distributor').findOne({ example: true, name: EXAMPLE_DISTRIBUTORS.find((d) => d.key === key)!.name }).lean()) as unknown as { _id: Types.ObjectId };
+  const products = await conn.model('Product').find({ example: true }).lean<{ _id: Types.ObjectId; sku: string; name: string; variants: { _id: Types.ObjectId; name: string }[] }[]>();
+  const item = (sku: string, variant: string, qtyOrdered: number, qtyReceived = 0) => {
+    const p = products.find((x) => x.sku === sku)!;
+    const v = p.variants.find((x) => x.name === variant)!;
+    return { productId: p._id, variantId: v._id, sku, name: p.name, variantName: v.name, qtyOrdered, qtyReceived };
+  };
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+  await withTransaction(conn, async (session) => {
+    const [d01, d02] = [await dist('D01'), await dist('D02')];
+    const pending = `OC-${String(await nextNumber(conn, 'po', session)).padStart(4, '0')}`;
+    await conn.model('PurchaseOrder').create([{ number: pending, distributorId: d02._id, status: 'pedido', items: [item('GUA-NIT-100', 'L', 20), item('GUA-NIT-100', 'XL', 20)], sentVia: 'whatsapp', userId, example: true }], { session });
+    const done = `OC-${String(await nextNumber(conn, 'po', session)).padStart(4, '0')}`;
+    const poId = new Types.ObjectId();
+    const recId = new Types.ObjectId();
+    const rec = `IN-${String(await nextNumber(conn, 'goods', session)).padStart(4, '0')}`;
+    const items = [item('ION-VIT-15', 'A3', 4, 4), item('FRE-DIA-FG', '3118 llama', 20, 20)];
+    for (const i of items) await applyStock(conn, session, { productId: i.productId, variantId: i.variantId, qty: i.qtyOrdered, reason: 'purchase_receipt', refType: 'goodsReceipt', refId: String(recId), note: `${rec} · Remito 0001-00045821`, userId: userId ? String(userId) : null });
+    await conn.model('PurchaseOrder').create([{ _id: poId, number: done, distributorId: d01._id, status: 'recibido', items, sentVia: 'email', receiptIds: [recId], userId, example: true }], { session });
+    await conn.model('GoodsReceipt').create(
+      [
+        {
+          _id: recId,
+          number: rec,
+          distributorId: d01._id,
+          docType: 'Remito',
+          docNumber: '0001-00045821',
+          docDate: new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10),
+          purchaseOrderId: poId,
+          fileId: null,
+          extractedBy: 'manual',
+          lines: items.map((i) => ({ supplierCode: i.sku === 'ION-VIT-15' ? 'PI-2210' : 'PI-0388', description: `${i.name} ${i.variantName}`, productId: i.productId, variantId: i.variantId, sku: i.sku, name: i.name, variantName: i.variantName, qty: i.qtyOrdered, unitCostCents: i.sku === 'ION-VIT-15' ? 3_120_000 : 160_000 })),
+          userId,
+          at: daysAgo(3),
+          example: true,
+        },
+      ],
+      { session },
+    );
+    for (const [code, i] of [['PI-2210', items[0]!], ['PI-0388', items[1]!]] as const) {
+      await conn.model('SupplierCode').updateOne({ distributorId: d01._id, code }, { $set: { productId: i.productId, variantId: i.variantId } }, { upsert: true, session });
+    }
+    await conn.collection('purchaseOrders').updateOne({ _id: poId }, { $set: { createdAt: daysAgo(6) } }, { session });
+  });
+  return { created: true };
+}

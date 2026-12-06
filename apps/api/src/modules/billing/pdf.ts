@@ -26,6 +26,8 @@ export interface DocData {
   signatures: boolean;
   copies: (string | null)[];
   footer: string;
+  /** Pedido a distribuidor: solo cantidades, sin precios ni totales. */
+  hidePrices?: boolean;
   /** Factura: CAE y su vencimiento, y el código QR de ARCA (RG 4892). */
   cae?: { cae: string; expiry: string; qr: Buffer | null } | null;
 }
@@ -93,8 +95,10 @@ export function renderDoc(d: DocData, logo: Buffer | null = null): Promise<Buffe
     T('CÓD.', 17, y + 4.7, o);
     T('DESCRIPCIÓN', 47, y + 4.7, o);
     T('CANT.', 138, y + 4.7, { ...o, align: 'right', width: 20 });
-    T('P. UNIT.', 164, y + 4.7, { ...o, align: 'right', width: 30 });
-    T('IMPORTE', 193, y + 4.7, { ...o, align: 'right', width: 30 });
+    if (!d.hidePrices) {
+      T('P. UNIT.', 164, y + 4.7, { ...o, align: 'right', width: 30 });
+      T('IMPORTE', 193, y + 4.7, { ...o, align: 'right', width: 30 });
+    }
     return y + 7;
   };
 
@@ -122,8 +126,10 @@ export function renderDoc(d: DocData, logo: Buffer | null = null): Promise<Buffe
       T(i.code, 17, y + 4.7, { size: 7.5, font: 'Courier', width: 29 });
       doc.font('Helvetica').fontSize(8.5).fillColor(INK).text(plain(i.desc), 47 * MM, (y + 4.7) * MM - 8.5 * 0.78, { width: 82 * MM });
       T(String(i.qty), 138, y + 4.7, { size: 8.5, align: 'right', width: 20 });
-      T(money(i.unitCents), 164, y + 4.7, { size: 8.5, align: 'right', width: 30 });
-      T(money(i.amountCents), 193, y + 4.7, { size: 8.5, align: 'right', width: 30 });
+      if (!d.hidePrices) {
+        T(money(i.unitCents), 164, y + 4.7, { size: 8.5, align: 'right', width: 30 });
+        T(money(i.amountCents), 193, y + 4.7, { size: 8.5, align: 'right', width: 30 });
+      }
       y += h;
       line(15, y, 195, y, '#D5DEE1', 0.2);
     }

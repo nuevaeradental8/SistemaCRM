@@ -42,13 +42,16 @@ import { INVOICING_MODELS } from './modules/invoicing/models';
 import { ArcaController, ArcaService } from './modules/invoicing/arca.service';
 import { InvoicesController, InvoicesService } from './modules/invoicing/invoices';
 import { JobsService } from './modules/jobs/jobs.service';
+import { PURCHASING_MODELS } from './modules/purchasing/models';
+import { LlmController, LlmService } from './modules/purchasing/llm';
+import { PurchasingController, PurchasingService } from './modules/purchasing/purchasing';
 
 /** Modelos compartidos entre módulos. */
 @Global()
 @Module({
   imports: [
     MongooseModule.forFeature([
-      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS, ...CUSTOMER_MODELS, ...ORDER_MODELS, ...BILLING_MODELS, ...INVOICING_MODELS }).map(([name, schema]) => ({ name, schema })),
+      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS, ...CUSTOMER_MODELS, ...ORDER_MODELS, ...BILLING_MODELS, ...INVOICING_MODELS, ...PURCHASING_MODELS }).map(([name, schema]) => ({ name, schema })),
       { name: 'Settings', schema: settingsSchema },
     ]),
   ],
@@ -102,7 +105,7 @@ class HealthController {
     MailModule,
     FilesModule,
   ],
-  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController, ArcaController, InvoicesController],
+  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController, ArcaController, InvoicesController, LlmController, PurchasingController],
   providers: [
     AuthService,
     UsersService,
@@ -121,6 +124,8 @@ class HealthController {
     JobsService,
     ArcaService,
     InvoicesService,
+    LlmService,
+    PurchasingService,
     RealtimeGateway,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },

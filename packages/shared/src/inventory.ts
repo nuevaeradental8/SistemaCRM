@@ -91,7 +91,8 @@ export const productUpdateSchema = z
   .superRefine((p, ctx) => uniqueVariants(p.variants, ctx));
 
 export const pricePatchSchema = z.object({ priceCents, version: z.number().int().min(0) }).strict();
-export const minStockSchema = z.object({ minStock: qty }).strict();
+/** Sin `variantId`, el mínimo de todas las variantes del producto; con `variantId`, solo de esa (Reposición, 7.7). */
+export const minStockSchema = z.object({ minStock: qty, variantId: objectIdSchema.optional() }).strict();
 
 export const stockAdjustSchema = z
   .object({
