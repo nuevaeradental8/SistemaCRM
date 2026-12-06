@@ -1,6 +1,7 @@
 import { formatARS, PAYMENT_TERMS } from '@ned/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useAuth } from '../../app/auth';
 import { SectionHeader, useFab } from '../../app/Layout';
 import { SECTIONS } from '../../app/nav';
@@ -72,11 +73,16 @@ function DistributorDetail({ d, onEdit }: { d: Distributor; onEdit: () => void }
       <section className="panel">
         <div className="panel-h">
           <h2>{d.name}</h2>
-          {can('purchasing.manage') && (
-            <button className="btn sm" onClick={onEdit} data-write>
-              Editar
-            </button>
-          )}
+          <span className="row" style={{ gap: 6 }}>
+            <Link className="btn sm" to={`/inventario/reposicion?distributorId=${d.id}`}>
+              Pedido de reposición sugerido
+            </Link>
+            {can('purchasing.manage') && (
+              <button className="btn sm" onClick={onEdit} data-write>
+                Editar
+              </button>
+            )}
+          </span>
         </div>
         <div className="panel-b kv">
           <div>

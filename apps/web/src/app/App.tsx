@@ -28,6 +28,8 @@ const DeliverySettingsPage = lazy(() => import('../features/settings/DeliveryPag
 const PosPage = lazy(() => import('../features/pos/PosPage').then((m) => ({ default: m.PosPage })));
 const InvoicesPage = lazy(() => import('../features/billing/InvoicesPage').then((m) => ({ default: m.InvoicesPage })));
 const ArcaSettingsPage = lazy(() => import('../features/settings/ArcaPage').then((m) => ({ default: m.ArcaPage })));
+const ReplenishmentPage = lazy(() => import('../features/purchasing/ReplenishmentPage').then((m) => ({ default: m.ReplenishmentPage })));
+const AgentSettingsPage = lazy(() => import('../features/settings/AgentPage').then((m) => ({ default: m.AgentPage })));
 const RemitosPage = lazy(() => import('../features/billing/RemitosPage').then((m) => ({ default: m.RemitosPage })));
 const AuditPage = lazy(() => import('../features/settings/AuditPage').then((m) => ({ default: m.AuditPage })));
 
@@ -53,7 +55,6 @@ function OrdersRoute() {
 
 const PLACEHOLDERS = [
   '/whatsapp',
-  '/inventario/reposicion',
 ];
 
 export function App() {
@@ -90,6 +91,7 @@ export function App() {
                     <Route path="/inventario/distribuidores" element={<DistributorsPage />} />
                     <Route path="/clientes" element={<RequirePermission perm="customers.view"><CustomersPage /></RequirePermission>} />
                     <Route path="/clientes/:id" element={<RequirePermission perm="customers.view"><CustomersPage /></RequirePermission>} />
+                    <Route path="/inventario/reposicion" element={<ReplenishmentPage />} />
                     <Route path="/mostrador" element={<RequirePermission perm="pos.sell"><PosPage /></RequirePermission>} />
                     <Route path="/facturacion/remitos" element={<RequirePermission perm="orders.dispatch"><RemitosPage /></RequirePermission>} />
                     <Route path="/facturacion/remitos/:id" element={<RequirePermission perm="orders.dispatch"><RemitosPage /></RequirePermission>} />
@@ -101,6 +103,7 @@ export function App() {
                     <Route path="/configuracion" element={<Navigate to="/configuracion/negocio" replace />} />
                     <Route path="/configuracion/negocio" element={<RequirePermission perm="settings.manage"><BusinessPage /></RequirePermission>} />
                     <Route path="/configuracion/ventas" element={<RequirePermission perm="settings.manage"><SalesSettingsPage /></RequirePermission>} />
+                    <Route path="/configuracion/agente" element={<RequirePermission perm="settings.agent"><AgentSettingsPage /></RequirePermission>} />
                     <Route path="/configuracion/arca" element={<RequirePermission perm="settings.manage"><ArcaSettingsPage /></RequirePermission>} />
                     <Route path="/configuracion/reparto" element={<RequirePermission perm="settings.manage"><DeliverySettingsPage /></RequirePermission>} />
                     <Route path="/configuracion/usuarios" element={<RequirePermission perm="users.manage"><UsersPage /></RequirePermission>} />
