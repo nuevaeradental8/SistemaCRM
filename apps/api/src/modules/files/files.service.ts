@@ -84,6 +84,15 @@ export class FilesService {
     return `/api/v1/files/${id}?exp=${exp}&sig=${sign(id, exp)}`;
   }
 
+  /** Lectura interna (por ejemplo, el logo para los PDF). Sin firma: no se expone por HTTP. */
+  async readById(id: string) {
+    if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+    const meta = await this.files.findById(id).lean();
+    if (!meta) return null;
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- id validado con regex de UUID
+    return { kind: meta.kind, data: await readFile(join(this.dir(), id)) };
+  }
+
   async read(id: string, exp: string, sig: string) {
     const expMs = Number(exp);
     if (!/^[0-9a-f-]{36}$/.test(id) || !Number.isFinite(expMs) || expMs < Date.now() || !safeEqual(sign(id, expMs), String(sig))) {

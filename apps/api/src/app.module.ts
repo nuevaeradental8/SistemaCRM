@@ -35,13 +35,16 @@ import { ORDER_MODELS } from './modules/orders/models';
 import { OrdersController, OrdersService } from './modules/orders/orders';
 import { QuotesController, QuotesService } from './modules/orders/quotes';
 import { DeliveryRunsController, DeliveryRunsService } from './modules/orders/delivery-runs';
+import { BILLING_MODELS } from './modules/billing/models';
+import { DocumentsPreviewController, RemitosController, RemitosService } from './modules/billing/remitos';
+import { CashRegisterController, PosController, PosService } from './modules/billing/pos';
 
 /** Modelos compartidos entre módulos. */
 @Global()
 @Module({
   imports: [
     MongooseModule.forFeature([
-      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS, ...CUSTOMER_MODELS, ...ORDER_MODELS }).map(([name, schema]) => ({ name, schema })),
+      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS, ...CUSTOMER_MODELS, ...ORDER_MODELS, ...BILLING_MODELS }).map(([name, schema]) => ({ name, schema })),
       { name: 'Settings', schema: settingsSchema },
     ]),
   ],
@@ -91,7 +94,7 @@ class HealthController {
     MailModule,
     FilesModule,
   ],
-  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController],
+  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController],
   providers: [
     AuthService,
     UsersService,
@@ -105,6 +108,8 @@ class HealthController {
     OrdersService,
     QuotesService,
     DeliveryRunsService,
+    RemitosService,
+    PosService,
     RealtimeGateway,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },

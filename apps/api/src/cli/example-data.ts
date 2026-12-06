@@ -258,6 +258,11 @@ export async function seedOrders(conn: Connection, userId: Types.ObjectId | null
     });
   const at = (daysAgo: number, time = '10:00') => new Date(`${addDays(today, -daysAgo)}T${time}:00-03:00`);
   const event = (type: string, when: Date) => ({ at: when, userId, type });
+  const { issueRemito } = await import('../modules/billing/remitos');
+  const { ensureSettings } = await import('../modules/settings/settings.service');
+  await ensureSettings(conn.model('Settings') as never);
+  const settings = (await conn.model('Settings').findById('main').lean()) as unknown as import('../modules/settings/settings.model').SettingsData;
+  const who = { userId: String(userId ?? new Types.ObjectId()), name: 'Seed', role: 'admin', permissions: [] };
 
   await withTransaction(conn, async (session) => {
     const runs = new Map<string, { _id: Types.ObjectId; date: string; from: string; to: string; departedAt: Date | null }>();
@@ -343,8 +348,101 @@ export async function seedOrders(conn: Connection, userId: Types.ObjectId | null
       );
       // createdAt es inmutable para Mongoose: la fecha de ejemplo se escribe directo en la colección.
       await conn.collection('orders').updateOne({ _id }, { $set: { createdAt } }, { session });
+      // Etapa 5: lo que está en tanda o entregado tiene su remito (6.3.2), con la venta asentada en la cuenta corriente.
+      if (run) {
+        const customer = await conn.model('Customer').findById(customers.get(o.c)).session(session).lean();
+        const [y, m, d] = run.date.split('-');
+        const order = { _id, number, customerId: customers.get(o.c)!, items, totals: totalsOf(items), discountPct: 0, payment: { method: o.method, installments: o.method === 'circulo' ? 3 : null, posMethod: null }, buyerName: '', buyerDocument: '' };
+        const r = await issueRemito(conn, session, { order, customer: customer as never, settings, delivery: `Tanda ${d}/${m}/${y} ${run.from}–${run.to}`, who, limit: 'skip' });
+        await backdate(conn, session, r, createdAt);
+        await conn.collection('orders').updateOne({ _id }, { $set: { remitoId: r.remitoId } }, { session });
+      }
       if (o.quote) await conn.model('Quote').updateOne({ _id: quoteIds.get(o.quote) }, { $set: { orderId: _id } }, { session });
     }
+  });
+  return { created: true };
+}
+
+/** Fecha de ejemplo en el pasado para un remito y su asiento (solo el seed reescribe fechas). */
+async function backdate(conn: Connection, session: import('mongoose').ClientSession, r: { remitoId: Types.ObjectId; ledgerEntryId: Types.ObjectId | null }, when: Date) {
+  await conn.collection('remitos').updateOne({ _id: r.remitoId }, { $set: { issuedAt: when, example: true } }, { session });
+  if (r.ledgerEntryId) await conn.collection('ledgerEntries').updateOne({ _id: r.ledgerEntryId }, { $set: { at: when, example: true } }, { session });
+}
+
+// ---------- Etapa 5: ventas de mostrador ----------
+
+/** Ventas de mostrador: las del día (caja con local y pedidos) y dos anteriores de C05, que junta 3 remitos sin facturar. */
+const EXAMPLE_POS: { c: string | 'CF'; method: 'efectivo' | 'debito' | 'cuenta_corriente' | 'qr'; items: It[]; daysAgo: number; time: string; seller: 'julian' | 'sofia' }[] = [
+  { c: 'C05', method: 'cuenta_corriente', items: [['GUA-NIT-100', 'M', 2]], daysAgo: 12, time: '11:20', seller: 'julian' },
+  { c: 'C05', method: 'cuenta_corriente', items: [['BAR-TRI-50', 'Celeste', 3], ['ALG-JEL-450', 'Normal', 1]], daysAgo: 6, time: '16:05', seller: 'sofia' },
+  { c: 'CF', method: 'efectivo', items: [['BAR-TRI-50', 'Celeste', 1], ['GUA-NIT-100', 'S', 1]], daysAgo: 0, time: '09:12', seller: 'julian' },
+  { c: 'C01', method: 'debito', items: [['RES-Z350-4G', 'A2', 1]], daysAgo: 0, time: '10:40', seller: 'sofia' },
+  { c: 'C05', method: 'cuenta_corriente', items: [['FRE-DIA-FG', '1012 redonda', 4]], daysAgo: 0, time: '11:55', seller: 'julian' },
+  { c: 'CF', method: 'qr', items: [['GUA-NIT-100', 'L', 2]], daysAgo: 0, time: '12:30', seller: 'sofia' },
+];
+
+/** Idempotente: si ya hay ventas de mostrador de ejemplo, no hace nada. */
+export async function seedSales(conn: Connection) {
+  if (await conn.model('Order').exists({ example: true, source: 'pos' })) return { created: false };
+  const { totalsOf, lineNet, POS_TO_PAYMENT } = await import('@ned/shared');
+  const { nextNumber } = await import('../common/counters');
+  const { addDays, todayAR } = await import('../modules/orders/lines');
+  const { issueRemito } = await import('../modules/billing/remitos');
+  const { postLedger } = await import('../modules/customers/ledger');
+  const { ensureSettings } = await import('../modules/settings/settings.service');
+  const { ensureConsumidorFinal } = await import('../modules/customers/customers');
+  await ensureSettings(conn.model('Settings') as never);
+  await ensureConsumidorFinal(conn);
+  const settings = (await conn.model('Settings').findById('main').lean()) as unknown as import('../modules/settings/settings.model').SettingsData;
+  const today = todayAR();
+  const users = await conn.model('User').find({ email: op({ $in: ['julian@ejemplo.test', 'sofia@ejemplo.test'] }) }, { email: 1, name: 1 }).lean<{ _id: Types.ObjectId; email: string; name: string }[]>();
+  const products = await conn.model('Product').find({ example: true }).lean<{ _id: Types.ObjectId; sku: string; name: string; priceCents: number; vatRate: number; variants: { _id: Types.ObjectId; name: string }[] }[]>();
+  const customerOf = async (key: string) =>
+    key === 'CF' ? conn.model('Customer').findOne({ code: 'CF' }).lean() : conn.model('Customer').findOne({ example: true, name: EXAMPLE_CUSTOMERS.find((c) => c.key === key)!.name }).lean();
+
+  await withTransaction(conn, async (session) => {
+    for (const v of EXAMPLE_POS) {
+      const seller = users.find((u) => u.email.startsWith(v.seller))!;
+      const who = { userId: String(seller._id), name: seller.name, role: 'ventas', permissions: [] };
+      const c = (await customerOf(v.c)) as unknown as { _id: Types.ObjectId; system: boolean; name: string };
+      const items = v.items.map(([sku, variant, qty]) => {
+        const p = products.find((x) => x.sku === sku)!;
+        const pv = p.variants.find((x) => x.name === variant)!;
+        return { productId: p._id, variantId: pv._id, sku, name: p.name, variantName: pv.name, qty, unitPriceCents: p.priceCents, listPriceCentsAtEntry: p.priceCents, discountPct: 0, vatRate: p.vatRate, lineNetCents: lineNet(p.priceCents, qty) };
+      });
+      const totals = totalsOf(items);
+      const when = new Date(`${addDays(today, -v.daysAgo)}T${v.time}:00-03:00`);
+      const _id = new Types.ObjectId();
+      const number = `P-${String(await nextNumber(conn, 'order', session)).padStart(4, '0')}`;
+      for (const l of items) await applyStock(conn, session, { productId: l.productId, variantId: l.variantId, qty: -l.qty, reason: 'pos_sale', refType: 'order', refId: String(_id), note: number, userId: who.userId });
+      const onAccount = v.method === 'cuenta_corriente';
+      const order = { _id, number, customerId: c._id, items, totals, discountPct: 0, payment: { method: onAccount ? 'cuenta_corriente' : 'contado', installments: null, posMethod: v.method }, buyerName: '', buyerDocument: '' };
+      const r = await issueRemito(conn, session, { order, customer: c as never, settings, delivery: 'Retira en el local', who, limit: 'skip' });
+      await backdate(conn, session, r, when);
+      if (!onAccount) {
+        const pid = new Types.ObjectId();
+        const pnum = `RC-${String(await nextNumber(conn, 'receipt', session)).padStart(5, '0')}`;
+        const entry = c.system
+          ? null
+          : await postLedger(conn, session, { customerId: c._id, type: 'cobro', creditCents: totals.totalCents, refType: 'payment', refId: pid, refNumber: pnum, description: `Cobro ${pnum} · mostrador ${number}`, userId: who.userId });
+        if (entry) await conn.collection('ledgerEntries').updateOne({ _id: entry.entry._id }, { $set: { at: when, example: true } }, { session });
+        await conn.model('Payment').create(
+          [{ _id: pid, number: pnum, customerId: c._id, at: when, amountCents: totals.totalCents, kind: 'cobro', method: POS_TO_PAYMENT[v.method as keyof typeof POS_TO_PAYMENT], reference: `Mostrador ${number} · R ${r.formatted}`, allocations: [{ orderId: _id, remitoId: r.remitoId, amountCents: totals.totalCents }], origin: 'local', cashRegister: true, userId: seller._id, ledgerEntryId: entry?.entry._id ?? null, example: true }],
+          { session },
+        );
+      }
+      await conn.model('Order').create(
+        [{ ...order, source: 'pos', status: 'entregado', stockCommitted: true, remitoId: r.remitoId, sellerUserId: seller._id, delivery: { deliveredAt: when }, events: [{ at: when, userId: seller._id, type: 'pos_sale' }], example: true, createdBy: seller._id }],
+        { session },
+      );
+      await conn.collection('orders').updateOne({ _id }, { $set: { createdAt: when } }, { session });
+    }
+    // Una venta en pausa de Sofía (consumidor final con un producto).
+    const p = products.find((x) => x.sku === 'BAR-TRI-50')!;
+    await conn.model('PosDraft').create(
+      [{ userId: users.find((u) => u.email.startsWith('sofia'))!._id, customerId: (await customerOf('CF') as unknown as { _id: Types.ObjectId })._id, items: [{ productId: String(p._id), variantId: String(p.variants[0]!._id), qty: 2 }], posMethod: 'efectivo', paused: true, pausedAt: new Date() }],
+      { session },
+    );
   });
   return { created: true };
 }

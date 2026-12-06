@@ -49,10 +49,11 @@ async function main() {
     { name: 'Hernán', email: 'hernan@ejemplo.test', role: 'deposito', passwordHash, pinHash, example: true },
     { name: 'Cristian', email: 'cristian@ejemplo.test', role: 'reparto', passwordHash, pinHash, example: true },
   ]);
-  const { seedCustomers, seedInventory, seedOrders } = await import('../src/cli/example-data');
+  const { seedCustomers, seedInventory, seedOrders, seedSales } = await import('../src/cli/example-data');
   await seedInventory(conn);
   await seedCustomers(conn);
   await seedOrders(conn);
+  await seedSales(conn);
   // Un presupuesto vencido por perfil de Playwright (escritorio y celular renuevan uno cada uno).
   const vencido = await conn.collection('quotes').findOne({ status: 'vencido' });
   if (vencido) {

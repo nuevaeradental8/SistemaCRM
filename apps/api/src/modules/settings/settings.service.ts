@@ -63,6 +63,10 @@ export class SettingsService implements OnModuleInit {
       allowBelowCost: s.sales.allowBelowCost,
       quotes: { defaultValidityDays: s.quotes.defaultValidityDays },
       delivery: s.delivery,
+      // Etapa 5: mostrador.
+      posPaymentMethods: s.sales.paymentMethods.filter((m) => m.active && (m.channels as string[]).includes('mostrador')).map(({ key, label }) => ({ key, label })),
+      barcodeScanner: s.inventory.barcodeScanner,
+      cfIdentificationThresholdCents: s.arca.cfIdentificationThresholdCents,
     };
   }
 

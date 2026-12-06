@@ -88,6 +88,9 @@ export interface OrderDoc {
   invoiceDecision: 'pendiente' | 'facturar' | 'solo_remito';
   whatsappConversationId: Types.ObjectId | null;
   sellerUserId: Types.ObjectId | null;
+  /** Consumidor final (5.7): nombre y DNI/CUIT del comprador, obligatorios sobre el umbral de ARCA. */
+  buyerName: string;
+  buyerDocument: string;
   events: EventDoc[];
   cancelled: { at: Date; userId: Types.ObjectId | null; reason: string } | null;
   version: number;
@@ -132,6 +135,8 @@ export const orderSchema = new Schema<OrderDoc>(
     invoiceDecision: { type: String, default: 'pendiente' },
     whatsappConversationId: { type: Schema.Types.ObjectId, default: null },
     sellerUserId: { type: Schema.Types.ObjectId, default: null },
+    buyerName: { type: String, default: '' },
+    buyerDocument: { type: String, default: '' },
     events: { type: [eventSchema], default: [] },
     cancelled: { type: new Schema({ at: Date, userId: Schema.Types.ObjectId, reason: String }, { _id: false }), default: null },
     version: { type: Number, default: 0 },
@@ -161,6 +166,8 @@ export interface QuoteDoc {
   orderId: Types.ObjectId | null;
   sends: { channel: string; at: Date; userId: Types.ObjectId | null; status: string; providerId: string | null }[];
   notes: string;
+  /** Emisor congelado al crear (7.11, no retroactivo). Los anteriores a la Etapa 5 no lo tienen: se usa la configuración actual. */
+  issuer: unknown;
   events: EventDoc[];
   version: number;
   example: boolean;
@@ -185,6 +192,7 @@ export const quoteSchema = new Schema<QuoteDoc>(
       default: [],
     },
     notes: { type: String, default: '' },
+    issuer: { type: Schema.Types.Mixed, default: null },
     events: { type: [eventSchema], default: [] },
     version: { type: Number, default: 0 },
     example: { type: Boolean, default: false },

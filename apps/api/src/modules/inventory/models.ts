@@ -123,7 +123,7 @@ export const barcodeSchema = new Schema(
 );
 
 // 5.5 — libro de movimientos, solo inserción [CRÍTICO].
-export const STOCK_REASONS = ['order_confirmed', 'order_reverted', 'pos_sale', 'purchase_receipt', 'po_received', 'adjustment', 'return'] as const;
+export const STOCK_REASONS = ['order_confirmed', 'order_reverted', 'pos_sale', 'remito_voided', 'purchase_receipt', 'po_received', 'adjustment', 'return'] as const;
 export type StockReason = (typeof STOCK_REASONS)[number];
 
 export const stockMovementSchema = new Schema(

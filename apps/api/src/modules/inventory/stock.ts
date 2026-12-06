@@ -68,3 +68,24 @@ export async function applyStock(conn: Connection, session: ClientSession, c: St
   );
   return { balanceAfter: v.stock, sku: updated.sku, variantName: v.name };
 }
+
+/** 6.1.3: antes de descontar, el detalle completo de faltantes (INSUFFICIENT_STOCK). No descuenta nada. */
+export async function assertStock(
+  conn: Connection,
+  session: ClientSession,
+  items: { productId: Types.ObjectId; variantId: Types.ObjectId; qty: number; sku: string; name: string; variantName: string }[],
+) {
+  const products = await (conn.model('Product') as Model<ProductDoc>)
+    .find({ _id: op({ $in: items.map((l) => l.productId) }) }, { name: 1, sku: 1, variants: 1 })
+    .session(session)
+    .lean<ProductDoc[]>();
+  const missing = items.flatMap((l) => {
+    const p = products.find((x) => x._id.equals(l.productId));
+    const v = p?.variants.find((x) => x._id.equals(l.variantId));
+    const available = v?.stock ?? 0;
+    return available < l.qty ? [{ sku: l.sku, name: l.name, variant: l.variantName, requested: l.qty, available }] : [];
+  });
+  if (missing.length) {
+    throw new AppError('INSUFFICIENT_STOCK', 409, `No hay stock suficiente: ${missing.map((m) => `${m.name} ${m.variant} (pide ${m.requested}, hay ${m.available})`).join('; ')}.`, missing);
+  }
+}
