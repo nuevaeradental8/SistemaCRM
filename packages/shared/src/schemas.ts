@@ -1,5 +1,5 @@
 import { arcaSettingsSchema, circuloSettingsSchema } from './invoices';
-import { aiSettingsSchema } from './purchasing';
+import { agentSettingsSchema, aiSettingsSchema, retentionSchema, whatsappSettingsSchema } from './whatsapp';
 import { z } from 'zod';
 import { creditSettingsSchema, IVA_CONDITIONS, limitsSettingsSchema, salesSettingsSchema } from './customers';
 import { inventorySettingsSchema } from './inventory';
@@ -117,6 +117,7 @@ export const NOTIFICATION_EVENTS = [
   ['arca.cert_expiring', 'Certificado de ARCA por vencer'],
   ['backup.failed', 'Respaldo fallido'],
   ['ai.key_error', 'Clave de IA con error'],
+  ['ai.budget', 'Consumo de IA cerca del tope'],
   ['security.account_locked', 'Cuenta bloqueada por intentos fallidos'],
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number][0];
@@ -159,12 +160,15 @@ export const SETTINGS_SECTIONS = {
   arca: arcaSettingsSchema,
   circulo: circuloSettingsSchema,
   ai: aiSettingsSchema,
+  agent: agentSettingsSchema,
+  whatsapp: whatsappSettingsSchema,
+  retention: retentionSchema,
   notifications: notificationsSchema,
   security: securitySchema,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 /** Secciones que piden reconfirmar la contraseña (🔒 en 7.11). */
-export const SENSITIVE_SECTIONS: readonly SettingsSection[] = ['business', 'remito', 'arca', 'ai'];
+export const SENSITIVE_SECTIONS: readonly SettingsSection[] = ['business', 'remito', 'arca', 'ai', 'agent', 'whatsapp', 'retention'];
 
 /** Contadores editables desde Configuración (solo avanzan). */
 export const ADVANCEABLE_COUNTERS = ['quote', 'return', 'po', 'remito'] as const;
