@@ -23,11 +23,14 @@ const QUERIES_BY_ENTITY: Record<string, string[][]> = {
   priceChange: [['priceChange']],
   customer: [['customers'], ['customer'], ['customers-summary']],
   ledgerEntry: [['ledger'], ['customers'], ['customer'], ['customers-summary']],
-  payment: [['payments'], ['adjustments'], ['orders']],
+  payment: [['payments'], ['adjustments'], ['orders'], ['cash-register']],
   charge: [['adjustments']],
-  order: [['orders'], ['delivery-runs'], ['quotes'], ['customer']],
+  order: [['orders'], ['delivery-runs'], ['quotes'], ['customer'], ['cash-register']],
   quote: [['quotes']],
   deliveryRun: [['delivery-runs'], ['orders']],
+  remito: [['remitos'], ['remito'], ['orders']],
+  // La venta en curso no se invalida (se pisaría lo que se está cargando): solo la lista de pausadas.
+  posDraft: [['pos-paused']],
 };
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {

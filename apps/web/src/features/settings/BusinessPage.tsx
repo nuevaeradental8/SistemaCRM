@@ -4,7 +4,7 @@ import { useState, type ChangeEvent } from 'react';
 import { SectionHeader } from '../../app/Layout';
 import { SETTINGS_TABS } from '../../app/nav';
 import { errorText, Field, useToast } from '../../components/ui';
-import { api } from '../../lib/api';
+import { api, downloadPdf } from '../../lib/api';
 import { SettingsCard, ToConfirm, useSectionForm, useSettings, type Settings } from './common';
 
 export function SettingsNotice() {
@@ -27,6 +27,7 @@ export function BusinessPage() {
           <LogoCard s={data} />
           <BankCard s={data} />
           <DocumentsCard s={data} />
+          <PreviewCard />
           <QuotesCard s={data} />
           <RemitoCard s={data} />
           <CountersCard s={data} />
@@ -291,6 +292,37 @@ function CountersCard({ s }: { s: Settings }) {
             ))}
           </tbody>
         </table>
+      </div>
+    </SettingsCard>
+  );
+}
+
+/** 7.11.1 "Vista previa": remito y presupuesto de prueba en PDF con la configuración guardada. La factura se suma con ARCA (Etapa 6). */
+function PreviewCard() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const go = async (kind: 'remito' | 'presupuesto') => {
+    setBusy(true);
+    try {
+      await downloadPdf('/settings/documents/preview', { kind });
+    } catch (e) {
+      toast(errorText(e), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <SettingsCard title="Vista previa de comprobantes" hideSave>
+      <p className="sub" style={{ marginTop: 0 }}>
+        Genera un comprobante de prueba con los datos, el logo y los textos guardados.
+      </p>
+      <div className="row" style={{ gap: 8 }}>
+        <button type="button" className="btn" onClick={() => go('remito')} disabled={busy}>
+          Remito de prueba (PDF)
+        </button>
+        <button type="button" className="btn" onClick={() => go('presupuesto')} disabled={busy}>
+          Presupuesto de prueba (PDF)
+        </button>
       </div>
     </SettingsCard>
   );

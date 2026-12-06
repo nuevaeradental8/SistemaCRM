@@ -54,6 +54,7 @@ export interface Order {
   };
   run: { id: string; date: string; windowFrom: string; windowTo: string; departedAt: string | null } | null;
   cancelled: { at: string; reason: string } | null;
+  remitoId: string | null;
   createdAt: string;
   version: number;
 }

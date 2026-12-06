@@ -1,5 +1,6 @@
 import { complianceLabel, formatARS, orderPaymentLabel } from '@ned/shared';
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useAuth } from '../../app/auth';
 import { SectionHeader, useFab } from '../../app/Layout';
 import { SECTIONS } from '../../app/nav';
@@ -257,6 +258,11 @@ function OrderCard({ o, onEdit, onRepeat }: { o: Order; onEdit: () => void; onRe
             <button className="btn sm pri" onClick={() => void dispatch()} disabled={busy} data-write>
               En tanda →
             </button>
+          )}
+          {o.remitoId && can('orders.dispatch') && (
+            <Link className="btn sm" to={`/facturacion/remitos/${o.remitoId}`} aria-label={`Remito de ${o.number}`}>
+              Remito
+            </Link>
           )}
           {o.status === 'entregado' && can('orders.create') && (
             <button className="btn sm" onClick={onRepeat} title="Nuevo pedido igual, con precios vigentes" data-write>
