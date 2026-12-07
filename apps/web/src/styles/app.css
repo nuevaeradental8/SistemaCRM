@@ -505,3 +505,14 @@ td.c, th.c { text-align: center; }
 .hours{display:grid;grid-template-columns:auto auto 1fr 1fr;gap:6px 10px;align-items:center}
 @media (max-width:639px){.hours{grid-template-columns:auto 1fr 1fr}.hours .hl{grid-column:1/-1}}
 .chats .filters .seg{align-self:stretch}
+/* Inicio (7.10) */
+.stat .v.warn { color: var(--warn); } .stat .v.bad { color: var(--bad); }
+.stat.link { text-decoration: none; color: var(--ink); } .stat.link:hover { border-color: var(--accent); }
+.todo { display: flex; flex-direction: column; }
+.todo-i { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 16px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.todo-i:last-child { border-bottom: 0; } .todo-i:hover { background: var(--sunk); }
+.todo-i a { color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.todo-i .sev { width: 8px; height: 8px; border-radius: 50%; }
+.sev.bad { background: var(--bad); } .sev.warn { background: var(--warn); } .sev.info { background: var(--info); }
+.todo-i .go { font-size: 12px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 760px) { .todo-i { padding: 11px 12px; gap: 10px; } }

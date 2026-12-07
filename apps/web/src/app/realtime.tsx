@@ -8,9 +8,11 @@ interface SyncState {
   connected: boolean;
   lastSync: Date | null;
   online: boolean;
+  /** Presencia (11): usuarios conectados ahora. */
+  users: { id: string; name: string }[];
 }
 
-const Ctx = createContext<SyncState>({ connected: false, lastSync: null, online: true });
+const Ctx = createContext<SyncState>({ connected: false, lastSync: null, online: true, users: [] });
 export const useSync = () => useContext(Ctx);
 
 /** Qué queries invalida cada entidad que cambia en el servidor (sección 11). */
@@ -25,7 +27,7 @@ const QUERIES_BY_ENTITY: Record<string, string[][]> = {
   ledgerEntry: [['ledger'], ['customers'], ['customer'], ['customers-summary']],
   payment: [['payments'], ['adjustments'], ['orders'], ['cash-register']],
   charge: [['adjustments']],
-  order: [['orders'], ['delivery-runs'], ['quotes'], ['customer'], ['cash-register']],
+  order: [['orders'], ['delivery-runs'], ['quotes'], ['customer'], ['cash-register'], ['consumption']],
   quote: [['quotes']],
   deliveryRun: [['delivery-runs'], ['orders']],
   remito: [['remitos'], ['remito'], ['orders'], ['pending-remitos']],
@@ -39,12 +41,14 @@ const QUERIES_BY_ENTITY: Record<string, string[][]> = {
   whatsappMessage: [['conversation-messages'], ['conversations']],
   transferProof: [['transfer-proofs']],
   restockAlert: [['restock-alerts']],
+  return: [['returns'], ['return-source'], ['consumption'], ['remito'], ['invoice']],
+  notification: [],
 };
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { status, me, reloadMe } = useAuth();
   const qc = useQueryClient();
-  const [state, setState] = useState<SyncState>({ connected: false, lastSync: null, online: navigator.onLine });
+  const [state, setState] = useState<SyncState>({ connected: false, lastSync: null, online: navigator.onLine, users: [] });
 
   // Sin conexión: aviso visible y acciones de escritura deshabilitadas (12.4.6).
   useEffect(() => {
@@ -74,11 +78,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       if (hadConnected) void qc.invalidateQueries();
       hadConnected = true;
     });
-    socket.on('disconnect', () => setState((s) => ({ ...s, connected: false })));
+    socket.on('disconnect', () => setState((s) => ({ ...s, connected: false, users: [] })));
     socket.on('auth:error', () => void refreshSession());
+    socket.on('presence', (users: { id: string; name: string }[]) => setState((s) => ({ ...s, users })));
     socket.on('entity:changed', (ev: { entity: string; id: string }) => {
       setState((s) => ({ ...s, lastSync: new Date() }));
       for (const key of QUERIES_BY_ENTITY[ev.entity] ?? [[ev.entity]]) void qc.invalidateQueries({ queryKey: key });
+      // Inicio resume casi todo: se marca para refrescar con cualquier cambio (solo se vuelve a pedir si está abierto).
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
       if (ev.entity === 'user' && ev.id === me?.id) void reloadMe().catch(() => undefined);
     });
     return () => {

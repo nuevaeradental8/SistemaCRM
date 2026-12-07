@@ -354,7 +354,7 @@ function QuotePick({ value, onPick }: { value: string; onPick: (q: Quote | undef
 }
 
 /** Buscador de productos: por nombre, SKU, marca o código de barras. Tocar una variante la agrega. */
-function ProductPicker({ onPick, onClose }: { onPick: (p: Product, variantId: string) => void; onClose: () => void }) {
+export function ProductPicker({ onPick, onClose }: { onPick: (p: Product, variantId: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const filter = useMemo(() => ({ q: q.trim() || undefined }), [q]);
   const list = useProducts(filter, 1);

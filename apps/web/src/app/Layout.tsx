@@ -226,11 +226,14 @@ export function Layout() {
 
 function SyncStatus() {
   const s = useSync();
+  const { me } = useAuth();
   if (!s.online) return <span><span className="dot off" />Sin conexión</span>;
+  const others = s.users.filter((u) => u.id !== me?.id).map((u) => u.name);
   return s.connected ? (
     <span>
       <span className="dot" />
       En la nube · sincronizado {s.lastSync ? fmtTime(s.lastSync) : ''}
+      {others.length > 0 && <span className="presence" style={{ display: 'block', paddingLeft: 14 }}>También conectados: {others.join(', ')}</span>}
     </span>
   ) : (
     <span><span className="dot off" />Conectando…</span>

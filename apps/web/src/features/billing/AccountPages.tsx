@@ -12,6 +12,7 @@ import { fmtDateTime } from '../../lib/format';
 import { creditPill, useAdjustments, useCustomers, useCustomerSummary, usePayments } from '../customers/api';
 import { AdjustmentForm, PaymentModal, VoidModal } from '../customers/Modals';
 import { AccumulatedPanel, ManualInvoicePanel } from './InvoiceForms';
+import { ReturnsPanel } from './Returns';
 
 const TABS = SECTIONS.find((s) => s.id === 'facturacion')!.tabs;
 const fmtDate = (d: string) => fmtDateTime(d).split(' ')[0]!.replace(',', '');
@@ -368,6 +369,9 @@ export function AdjustmentsPage() {
           </div>
         )}
       </section>
+      <div style={{ marginTop: 16 }}>
+        <ReturnsPanel title="Devoluciones" allowNew={false} />
+      </div>
       {voiding && <VoidModal doc={voiding} path="account-adjustments" onClose={() => setVoiding(null)} />}
     </>
   );
