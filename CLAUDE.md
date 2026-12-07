@@ -46,4 +46,5 @@ pnpm db:down
 ```
 
 - Decisiones técnicas: `docs/decisiones.md`.
+- Despliegue en el VPS (Docker Compose + Caddy, tag `v*` → GitHub Actions): `docs/despliegue.md`.
 - Íconos de la PWA: `node apps/web/scripts/icons.mjs` (a partir de `apps/web/public/icon.svg`).
