@@ -149,9 +149,26 @@ export class ArcaService implements OnModuleInit {
   }
 }
 
-/** Avisos por email según Configuración → Avisos (los avisos en la app llegan con Inicio, Etapa 9). */
+/** Adónde lleva cada aviso desde Inicio. */
+const NOTIFICATION_LINKS: Record<string, string> = {
+  'order.whatsapp_new': '/pedidos',
+  'order.over_limit': '/pedidos',
+  'payment.transfer_to_confirm': '/facturacion/cobranzas',
+  'stock.below_min': '/inventario/reposicion',
+  'arca.cae_error': '/facturacion/remitos',
+  'arca.cert_expiring': '/configuracion/arca',
+  'backup.failed': '/configuracion',
+  'ai.key_error': '/configuracion/agente',
+  'ai.budget': '/configuracion/agente',
+  'security.account_locked': '/configuracion/usuarios',
+};
+
+/** Avisos según Configuración → Avisos: en la app (Inicio → "Para atender") y por email. */
 export async function notify(conn: Connection, s: SettingsData, mail: MailService, event: string, subject: string, text: string) {
   const rule = s.notifications.rules.find((r) => r.event === event);
+  if (rule?.inApp.length) {
+    await conn.model('Notification').create({ event, title: subject, text, roles: rule.inApp, link: NOTIFICATION_LINKS[event] ?? null, at: new Date() });
+  }
   if (!rule?.email.length) return;
   const users = await conn.model('User').find({ role: op({ $in: rule.email }), active: true }, { email: 1 }).lean<{ email: string }[]>();
   for (const u of users) mail.sendInBackground({ to: u.email, subject, text });

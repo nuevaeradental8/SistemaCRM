@@ -13,6 +13,7 @@ import { withTransaction } from '../../common/transaction';
 import { AuditService, type Actor } from '../audit/audit.service';
 import { MailService } from '../mail/mail.service';
 import { SettingsService } from '../settings/settings.service';
+import { notify } from '../invoicing/arca.service';
 import { publicUser, type SessionDoc, type UserDoc } from '../users/models';
 import { assertStrongPassword, dummyVerify, hashSecret, verifySecret } from './password';
 import { UsersService } from './users.service';
@@ -165,6 +166,8 @@ export class AuthService {
         // 16.6: 10 intentos fallidos seguidos → bloqueo de 15 minutos con aviso por email.
         await this.users.updateOne({ _id: user._id }, { $set: { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MS) } });
         await this.audit.record({ userId: id, ip: meta.ip }, { action: 'auth.account_locked', entity: 'user', entityId: id });
+        // Aviso al admin (Inicio y email, según Configuración → Avisos).
+        await notify(this.conn, await this.settings.get(), this.mail, 'security.account_locked', `Se bloqueó la cuenta de ${user.name}`, `Hubo ${LOCK_AFTER_FAILS} intentos seguidos con contraseña incorrecta en la cuenta de ${user.name} (${user.email}). Se bloqueó por 15 minutos; la podés desbloquear en Configuración → Usuarios y puestos.`).catch(() => undefined);
         this.mail.sendInBackground({
           to: user.email,
           subject: 'Bloqueamos tu cuenta por intentos fallidos',

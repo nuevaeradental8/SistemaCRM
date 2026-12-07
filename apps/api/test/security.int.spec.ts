@@ -93,6 +93,9 @@ const ANY_AUTHENTICATED = [
   // Etapa 7: la lista de reposición es lectura de inventario (decisión 53). Pedir y recibir piden permisos.
   'get /api/v1/replenishment',
   'get /api/v1/distributors/:id/replenishment',
+  // Etapa 9: Inicio. Cada rol ve lo que puede atender (lo filtra el servicio por permisos); descartar un aviso de su rol.
+  'get /api/v1/dashboard',
+  'post /api/v1/notifications/:id/dismiss',
 ];
 const key = (r: Route) => `${r.method} ${r.path}`;
 

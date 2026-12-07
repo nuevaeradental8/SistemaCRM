@@ -1,6 +1,6 @@
 import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { OnGatewayConnection, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
+import { OnGatewayConnection, OnGatewayDisconnect, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import type { Connection, Model, mongo } from 'mongoose';
 import type { Server, Socket } from 'socket.io';
 import { AuthService } from '../auth/auth.service';
@@ -20,10 +20,12 @@ export interface EntityChanged {
  * La Etapa 9 suma el resto de las colecciones, salas por permiso y presencia.
  */
 @WebSocketGateway({ cors: false })
-export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
+export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('Realtime');
   private streams: mongo.ChangeStream[] = [];
   private closed = false;
+  /** Presencia (11): sockets abiertos por usuario. ponytail: en memoria, un solo proceso de API. */
+  private readonly online = new Map<string, { name: string; sockets: number }>();
   @WebSocketServer() server!: Server;
 
   constructor(
@@ -43,17 +45,40 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnMod
       const a = await this.auth.authenticate(token);
       socket.data.userId = a.userId;
       await socket.join(['all', `user:${a.userId}`]);
+      const cur = this.online.get(a.userId);
+      this.online.set(a.userId, { name: a.name, sockets: (cur?.sockets ?? 0) + 1 });
+      if (!cur) this.broadcastPresence();
+      else socket.emit('presence', this.presence());
     } catch {
       socket.emit('auth:error');
       socket.disconnect(true);
     }
   }
 
+  handleDisconnect(socket: Socket) {
+    const id = socket.data.userId as string | undefined;
+    const cur = id ? this.online.get(id) : undefined;
+    if (!id || !cur) return;
+    if (cur.sockets > 1) this.online.set(id, { ...cur, sockets: cur.sockets - 1 });
+    else {
+      this.online.delete(id);
+      this.broadcastPresence();
+    }
+  }
+
+  presence() {
+    return [...this.online].map(([id, u]) => ({ id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private broadcastPresence() {
+    this.server?.to('all').emit('presence', this.presence());
+  }
+
   onModuleInit() {
     this.watch('settings', this.settingsModel, () => this.settings.invalidate());
     this.watch('user', this.userModel, (id) => this.users.invalidate(id));
     // Etapa 2: inventario. Etapa 3: clientes y cuenta corriente. Etapa 4: pedidos, presupuestos y tandas.
-    for (const [entity, model] of [['product', 'Product'], ['distributor', 'Distributor'], ['stockMovement', 'StockMovement'], ['priceChange', 'PriceChange'], ['customer', 'Customer'], ['ledgerEntry', 'LedgerEntry'], ['payment', 'Payment'], ['charge', 'Charge'], ['order', 'Order'], ['quote', 'Quote'], ['deliveryRun', 'DeliveryRun'], ['remito', 'Remito'], ['posDraft', 'PosDraft'], ['invoice', 'Invoice'], ['circuloInstallment', 'CirculoInstallment'], ['purchaseOrder', 'PurchaseOrder'], ['goodsReceipt', 'GoodsReceipt'], ['conversation', 'WhatsappConversation'], ['whatsappMessage', 'WhatsappMessage'], ['transferProof', 'TransferProof'], ['restockAlert', 'RestockAlert']] as const) {
+    for (const [entity, model] of [['product', 'Product'], ['distributor', 'Distributor'], ['stockMovement', 'StockMovement'], ['priceChange', 'PriceChange'], ['customer', 'Customer'], ['ledgerEntry', 'LedgerEntry'], ['payment', 'Payment'], ['charge', 'Charge'], ['order', 'Order'], ['quote', 'Quote'], ['deliveryRun', 'DeliveryRun'], ['remito', 'Remito'], ['posDraft', 'PosDraft'], ['invoice', 'Invoice'], ['circuloInstallment', 'CirculoInstallment'], ['purchaseOrder', 'PurchaseOrder'], ['goodsReceipt', 'GoodsReceipt'], ['conversation', 'WhatsappConversation'], ['whatsappMessage', 'WhatsappMessage'], ['transferProof', 'TransferProof'], ['restockAlert', 'RestockAlert'], ['return', 'Return'], ['notification', 'Notification']] as const) {
       this.watch(entity, this.conn.model(model) as Model<unknown>, () => undefined);
     }
   }
