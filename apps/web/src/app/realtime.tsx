@@ -31,7 +31,7 @@ const QUERIES_BY_ENTITY: Record<string, string[][]> = {
   quote: [['quotes']],
   deliveryRun: [['delivery-runs'], ['orders']],
   remito: [['remitos'], ['remito'], ['orders'], ['pending-remitos']],
-  invoice: [['invoices'], ['invoice'], ['remitos'], ['remito'], ['pending-remitos'], ['ledger'], ['customer'], ['customers']],
+  invoice: [['invoices'], ['invoice'], ['remitos'], ['remito'], ['pending-remitos'], ['ledger'], ['customer'], ['customers'], ['returns']],
   circuloInstallment: [['circulo']],
   purchaseOrder: [['purchase-orders'], ['replenishment']],
   goodsReceipt: [['goods-receipts'], ['purchase-orders'], ['replenishment']],

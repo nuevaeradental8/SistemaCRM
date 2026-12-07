@@ -292,6 +292,12 @@ export class WhatsappService implements OnModuleInit {
   private async processSend(messageId: string) {
     const m = await this.msgs.findById(messageId).lean();
     if (!m || m.status !== 'en_cola') return;
+    // Orden dentro de la conversación: si hay uno anterior que todavía no se intentó mandar, espera. (Uno anterior
+    // que ya falló y espera su reintento no frena a los demás.)
+    if (await this.msgs.exists({ conversationId: m.conversationId, direction: 'out', status: 'en_cola', attempts: 0, at: op({ $lt: m.at }), _id: op({ $ne: m._id }) })) {
+      await this.jobs.later('whatsapp.send', { messageId }, 500);
+      return;
+    }
     const conv = await this.convs.findById(m.conversationId).lean();
     const fail = async (error: string, retry: boolean) => {
       const attempts = m.attempts + 1;

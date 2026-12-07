@@ -221,9 +221,9 @@ export class AgentService implements OnModuleInit {
   }
 
   private async handoff(conv: ConversationDoc, reason: string, reply: string | null) {
-    await this.convs.updateOne({ _id: conv._id }, { $set: { status: 'humano', assignedUserId: null } });
     if (reply) await this.wa.queue(conv._id, { author: 'bot', kind: 'handoff_reply', body: reply });
     await this.wa.system(conv._id, 'handoff', `Derivada a una persona: ${reason}`);
+    await this.convs.updateOne({ _id: conv._id }, { $set: { status: 'humano', assignedUserId: null } });
   }
 
   /** Historial reciente en formato neutro. Las fotos y audios van como marcas: su contenido nunca llega al modelo. */
