@@ -41,7 +41,9 @@ export function findUnsafeKey(value: unknown, depth = 0): string | null {
 @Injectable()
 export class RejectUnsafeKeys implements NestMiddleware {
   use(req: Request, _res: Response, next: NextFunction) {
-    const bad = findUnsafeKey(req.body) ?? findUnsafeKey(req.query);
+    // Meta verifica el webhook con `hub.mode`, `hub.verify_token` y `hub.challenge` (con punto): solo esa ruta.
+    const metaVerify = req.method === 'GET' && req.originalUrl.split('?')[0] === '/api/v1/whatsapp/webhook';
+    const bad = findUnsafeKey(req.body) ?? (metaVerify ? null : findUnsafeKey(req.query));
     if (bad) return next(new AppError('VALIDATION_ERROR', 400, 'Datos inválidos', { key: bad }));
     next();
   }

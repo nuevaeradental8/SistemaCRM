@@ -6,7 +6,7 @@ import { SectionHeader, useFab } from '../../app/Layout';
 import { SECTIONS } from '../../app/nav';
 import { Empty, errorText, useToast } from '../../components/ui';
 import { api, downloadPdf } from '../../lib/api';
-import { fmtDateTime } from '../../lib/format';
+import { fmtDateTime, sendLabel } from '../../lib/format';
 import { fmtDay, STATUS_PILL, useOrdersRefresh, useQuotes, type Draft, type Quote } from './api';
 import { OrderEditor } from './Editor';
 
@@ -168,7 +168,7 @@ function QuoteDetail({ id, quotes, onEdit }: { id: string; quotes: Quote[]; onEd
             </button>
             {q.status === 'borrador' && (
               <>
-                <B onClick={() => void act('send', { ...v, channel: 'whatsapp' }, `${q.number} marcado como enviado por WhatsApp`)}>Enviado por WhatsApp</B>
+                <B onClick={() => void act('send', { ...v, channel: 'whatsapp' }, `${q.number} en cola para enviar por WhatsApp con el PDF`)}>Enviar por WhatsApp</B>
                 <B onClick={() => void act('send', { ...v, channel: 'email' }, `${q.number} enviado por email con el PDF`)}>Enviar por email</B>
               </>
             )}
@@ -288,7 +288,7 @@ function QuoteDetail({ id, quotes, onEdit }: { id: string; quotes: Quote[]; onEd
             </div>
           </div>
           {q.notes && <p className="sub">{q.notes}</p>}
-          <p className="sub">El PDF con membrete y el envío por email se suman en la Etapa 5; por WhatsApp, en la Etapa 8. Por ahora se registra el envío a mano.</p>
+          {q.sends.length > 0 && <p className="sub">Envíos: {q.sends.map((x) => `${sendLabel(x)} · ${fmtDay(x.at)}`).join(' — ')}</p>}
         </div>
       </section>
       <section className="panel">

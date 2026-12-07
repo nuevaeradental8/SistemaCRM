@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { ToastProvider } from '../components/ui';
 import { ForgotPage, InvitationPage, LoginPage, ResetPage } from '../features/auth/pages';
-import { HomePage, Placeholder } from '../features/placeholder';
+import { HomePage } from '../features/placeholder';
 import { AuthProvider, useAuth } from './auth';
 import { ReauthProvider } from './guards';
 import { Layout } from './Layout';
@@ -31,6 +31,7 @@ const ArcaSettingsPage = lazy(() => import('../features/settings/ArcaPage').then
 const ReplenishmentPage = lazy(() => import('../features/purchasing/ReplenishmentPage').then((m) => ({ default: m.ReplenishmentPage })));
 const AgentSettingsPage = lazy(() => import('../features/settings/AgentPage').then((m) => ({ default: m.AgentPage })));
 const RemitosPage = lazy(() => import('../features/billing/RemitosPage').then((m) => ({ default: m.RemitosPage })));
+const WhatsappPage = lazy(() => import('../features/whatsapp/WhatsappPage').then((m) => ({ default: m.WhatsappPage })));
 const AuditPage = lazy(() => import('../features/settings/AuditPage').then((m) => ({ default: m.AuditPage })));
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -52,10 +53,6 @@ function OrdersRoute() {
   if (can('orders.confirm')) return <OrdersPage />;
   return <Navigate to={can('orders.deliver') ? '/tandas' : '/inicio'} replace />;
 }
-
-const PLACEHOLDERS = [
-  '/whatsapp',
-];
 
 export function App() {
   return (
@@ -79,9 +76,8 @@ export function App() {
                     }
                   >
                     <Route path="/inicio" element={<HomePage />} />
-                    {PLACEHOLDERS.map((p) => (
-                      <Route key={p} path={p} element={<Placeholder />} />
-                    ))}
+                    <Route path="/whatsapp" element={<RequirePermission perm="whatsapp.reply"><WhatsappPage /></RequirePermission>} />
+                    <Route path="/whatsapp/:id" element={<RequirePermission perm="whatsapp.reply"><WhatsappPage /></RequirePermission>} />
                     <Route path="/pedidos" element={<OrdersRoute />} />
                     <Route path="/pedidos/presupuestos" element={<RequirePermission perm="quotes.manage"><QuotesPage /></RequirePermission>} />
                     <Route path="/pedidos/presupuestos/:id" element={<RequirePermission perm="quotes.manage"><QuotesPage /></RequirePermission>} />

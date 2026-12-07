@@ -42,6 +42,8 @@ import { MailService } from '../mail/mail.service';
 import { todayAR, whoOf, type Who } from '../orders/lines';
 import type { LineItemDoc } from '../orders/models';
 import { SettingsService } from '../settings/settings.service';
+import { WebhooksService } from '../whatsapp/webhooks.service';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 import type { SettingsData } from '../settings/settings.model';
 import type { RemitoDoc } from '../billing/models';
 import { dateAR, invoiceDocData, renderDoc } from '../billing/pdf';
@@ -90,6 +92,8 @@ export class InvoicesService implements OnModuleInit {
     private readonly arca: ArcaService,
     private readonly files: FilesService,
     private readonly mail: MailService,
+    private readonly wa: WhatsappService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   onModuleInit() {
@@ -415,6 +419,10 @@ export class InvoicesService implements OnModuleInit {
       if (u.modifiedCount !== 1) throw conflict();
       await this.audit.record(who ?? { userId }, { action: 'invoice.authorize', entity: 'invoice', entityId: String(i._id), details: { number: label, cae: a.cae, source: a.source, totalCents: i.totals.totalCents } }, session);
     });
+    const done = await this.invoices.findById(id).lean<InvoiceDoc>();
+    if (done?.arca.status === 'autorizado') {
+      await this.webhooks.emit('invoice.authorized', { id: String(id), type: done.type, letter: done.letter, number: done.formatted, cae: done.arca.cae, customerId: String(done.customerId), totalCents: done.totals.totalCents });
+    }
   }
 
   // ---------- acciones ----------
@@ -591,7 +599,14 @@ export class InvoicesService implements OnModuleInit {
         attachments: [{ filename, content: data, contentType: 'application/pdf' }],
       });
     }
-    await this.invoices.updateOne({ _id: i._id }, { $push: { sends: { channel: input.channel, to, at: new Date(), userId: new Types.ObjectId(who.userId), status: input.channel === 'email' ? 'enviado' : 'manual' } } });
+    let providerId: string | null = null;
+    if (input.channel === 'whatsapp') {
+      const label = `${invoiceTypeLabel(i.type).toLowerCase()} ${i.letter} ${i.formatted}`;
+      const q = await this.wa.sendDocument(i.customerId, { text: `Hola ${i.customer.name}: te enviamos ${label}.`, template: 'documentSent', params: [i.customer.name, label] }, await this.pdf(id), { collection: 'invoices', id: i._id }, who.userId);
+      to = q.to;
+      providerId = q.messageId;
+    }
+    await this.invoices.updateOne({ _id: i._id }, { $push: { sends: { channel: input.channel, to, at: new Date(), userId: new Types.ObjectId(who.userId), status: input.channel === 'email' ? 'enviado' : 'en_cola', providerId } } });
     await this.audit.record(who, { action: 'invoice.send', entity: 'invoice', entityId: id, details: { channel: input.channel } });
     return this.get(id);
   }

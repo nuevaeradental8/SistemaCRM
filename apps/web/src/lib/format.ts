@@ -15,3 +15,12 @@ export function describeDevice(userAgent?: string) {
   const browser = /Edg\//.test(userAgent) ? 'Edge' : /Chrome\//.test(userAgent) ? 'Chrome' : /Firefox\//.test(userAgent) ? 'Firefox' : /Safari\//.test(userAgent) ? 'Safari' : 'Navegador';
   return `${browser} en ${os}`;
 }
+
+/** Envío de un comprobante (email o WhatsApp por la cola de envíos, 10.4). */
+export function sendLabel(s: { channel: string; to?: string; status?: string }) {
+  if (s.channel === 'email') return `email a ${s.to ?? ''}`;
+  if (s.status === 'manual') return 'WhatsApp (registrado a mano)';
+  if (s.status === 'en_cola') return 'WhatsApp (en cola)';
+  if (s.status === 'error') return 'WhatsApp (no se pudo enviar)';
+  return `WhatsApp${s.to ? ` a ${s.to}` : ''}`;
+}

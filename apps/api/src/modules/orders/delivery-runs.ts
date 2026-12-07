@@ -12,6 +12,7 @@ import { Zod } from '../../common/validation';
 import { AuditService } from '../audit/audit.service';
 import { addDays, todayAR, type Who } from './lines';
 import type { DeliveryRunDoc, OrderDoc } from './models';
+import { FollowupsService } from '../whatsapp/followups';
 import { OrdersService, whoOf } from './orders';
 
 const conflict = () => new AppError('VERSION_CONFLICT', 409, 'Otra persona modificó esta tanda. Recargá y volvé a intentar.');
@@ -25,6 +26,7 @@ export class DeliveryRunsService {
     @InjectConnection() private readonly conn: Connection,
     private readonly audit: AuditService,
     private readonly orderService: OrdersService,
+    private readonly followups: FollowupsService,
   ) {}
 
   /** Quién ve qué: con `orders.dispatch` todas; con solo `orders.deliver`, las propias; sin ninguno, nada. */
@@ -151,8 +153,9 @@ export class DeliveryRunsService {
         { session },
       );
       await this.audit.record(who, { action: 'deliveryRun.depart', entity: 'deliveryRun', entityId: id, details: { date: r.date, window: `${r.windowFrom}–${r.windowTo}` } }, session);
-      // El aviso "pedido en camino" por WhatsApp se encola acá en la Etapa 8.
     });
+    // Aviso "pedido en camino" por WhatsApp (10.4), después del commit.
+    await this.followups.runDeparted(id);
     return this.get(id, who);
   }
 

@@ -21,6 +21,7 @@
   "dependencies": {
     "@agendajs/mongo-backend": "4.0.5",
     "@anthropic-ai/sdk": "^1.17.0",
+    "@google/genai": "^3.7.0",
     "@ned/shared": "workspace:*",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
@@ -39,6 +40,7 @@
     "nestjs-pino": "^4.2.0",
     "node-forge": "^1.4.4",
     "nodemailer": "^10.6.3",
+    "openai": "^7.71.0",
     "pdfkit": "^0.21.0",
     "pino": "^9.6.0",
     "pino-http": "^10.3.0",

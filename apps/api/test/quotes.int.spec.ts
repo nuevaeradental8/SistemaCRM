@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bearer, createTestApp, loginAs, type TestApp } from './helpers';
+import { bearer, createTestApp, loginAs, reauth, type TestApp } from './helpers';
 
 // Etapa 4: presupuestos. Criterios: un cambio de precio de lista no altera presupuestos existentes; un presupuesto
 // vencido se actualiza a precios de hoy.
@@ -37,7 +37,7 @@ async function setPrice(p: Product, priceCents: number) {
   expect(r.status, JSON.stringify(r.body)).toBe(200);
 }
 async function customer() {
-  const r = await api(admin.token).post('/customers', { name: `Cliente ${++seq}`, ivaCondition: 'Monotributo', preferredPayment: 'transferencia' });
+  const r = await api(admin.token).post('/customers', { name: `Cliente ${++seq}`, ivaCondition: 'Monotributo', preferredPayment: 'transferencia', phone: `+549223555${String(seq).padStart(4, '0')}` });
   return r.body.id as string;
 }
 const line = (p: Product, qty = 1, extra: object = {}) => ({ productId: p.id, variantId: p.variants[0]!.id, qty, ...extra });
@@ -102,8 +102,15 @@ describe('presupuestos', () => {
   it('enviar, aceptar y rechazar siguen los estados', async () => {
     const p = await product();
     const q = await quote([line(p)]);
+    // El cliente nunca escribió: fuera de la ventana de 24 h va con la plantilla aprobada (y el PDF como encabezado).
+    await reauth(t, admin.token);
+    const templates = { orderConfirmed: null, orderDispatched: null, documentSent: { name: 'envio_documento', language: 'es_AR' }, quoteSent: { name: 'envio_presupuesto', language: 'es_AR' }, restockAvailable: null };
+    expect((await api(admin.token).patch('/settings/whatsapp', { phoneNumberId: '', wabaId: '', templates })).status).toBe(200);
     const s = await api(ventas.token).post(`/quotes/${q.id}/send`, { channel: 'whatsapp', version: q.version });
-    expect(s.body).toMatchObject({ status: 'enviado', sends: [expect.objectContaining({ channel: 'whatsapp', status: 'manual' })] });
+    expect(s.body).toMatchObject({ status: 'enviado', sends: [expect.objectContaining({ channel: 'whatsapp', status: 'en_cola' })] });
+    // La cola lo manda por la Cloud API con el PDF y el registro pasa a "enviado".
+    await expect.poll(async () => (await api(ventas.token).get(`/quotes/${q.id}`)).body.sends[0].status, { timeout: 5_000 }).toBe('enviado');
+    expect(t.meta.sent.at(-1)).toMatchObject({ type: 'template', template: { name: 'envio_presupuesto', language: { code: 'es_AR' } } });
     const a = await api(ventas.token).post(`/quotes/${q.id}/accept`, { version: s.body.version });
     expect(a.body.status).toBe('aceptado');
     const rj = await api(ventas.token).post(`/quotes/${q.id}/reject`, { version: a.body.version });

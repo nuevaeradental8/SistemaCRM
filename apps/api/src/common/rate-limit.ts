@@ -44,6 +44,8 @@ export const limits = {
   pinPerIp: new RateLimiter(20, 15 * MIN),
   apiPerUser: new RateLimiter(300, MIN),
   anonPerIp: new RateLimiter(60, MIN),
+  webhook: new RateLimiter(600, MIN),
+  playground: new RateLimiter(30, MIN),
 };
 
 /** Solo para tests. */

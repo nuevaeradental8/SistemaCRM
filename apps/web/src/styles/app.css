@@ -121,7 +121,7 @@ h2 { font-family: var(--f-display); font-weight: 600; font-size: 17px; margin: 0
 .p-ok { background: var(--wa-soft); color: var(--wa); } .p-warn { background: var(--warn-soft); color: var(--warn); }
 .p-bad { background: var(--bad-soft); color: var(--bad); } .p-info { background: var(--info-soft); color: var(--info); }
 .p-acc { background: var(--accent-soft); color: var(--accent); } .p-mute { background: var(--sunk); color: var(--muted); }
-input[type='text'], input[type='email'], input[type='password'], input[type='number'], input[type='search'], input[type='tel'], input[type='date'], select, textarea {
+input[type='text'], input[type='email'], input[type='password'], input[type='number'], input[type='search'], input[type='tel'], input[type='date'], input[type='url'], input[type='time'], input[type='month'], input:not([type]), select, textarea {
   background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; width: 100%;
 }
 textarea { resize: vertical; }
@@ -465,3 +465,43 @@ td.c, th.c { text-align: center; }
 /* Etapa 7: ingreso de mercadería */
 .recline.unassigned { border-color: var(--warn); background: var(--warn-soft); }
 .picker .results { max-height: 260px; overflow: auto; }
+
+/* WhatsApp (10.5): lista, conversación y lo que hizo el agente. En celular, lista o conversación. */
+.wa-grid{display:grid;grid-template-columns:280px minmax(0,1fr) 300px;min-height:560px;padding:0;overflow:hidden}
+.chats{border-right:1px solid var(--line);overflow:auto;max-height:680px;display:flex;flex-direction:column}
+.chats .filters{padding:10px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1}
+.chat-i{padding:11px 14px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;flex-direction:column;gap:2px;background:none;border-left:0;border-right:0;border-top:0;text-align:left;width:100%;color:inherit;font:inherit}
+.chat-i:hover{background:var(--sunk)} .chat-i.on{background:var(--accent-soft)}
+.chat-i .t{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.chat-i .t span{font-weight:400;color:var(--muted);font-size:12px;white-space:nowrap}
+.chat-i .p{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv{display:flex;flex-direction:column;background:var(--sunk);min-width:0}
+.conv-h{padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.msgs{padding:16px;display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:560px;flex:1}
+.msg{max-width:78%;padding:8px 11px;border-radius:10px;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 0 rgba(0,0,0,.05)}
+.msg.in{background:var(--surface);align-self:flex-start;border-top-left-radius:3px}
+.msg.out{background:var(--wa-soft);align-self:flex-end;border-top-right-radius:3px}
+.msg.out.human{background:var(--info-soft)}
+.msg .meta{display:block;font-size:10.5px;color:var(--muted);margin-top:3px;text-align:right}
+.msg.sys{align-self:center;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:600;border-radius:99px;padding:3px 10px;max-width:92%;text-align:center}
+.msg img{display:block;max-width:220px;max-height:220px;border-radius:6px;margin-bottom:4px}
+.composer{display:flex;gap:8px;padding:10px;background:var(--surface);border-top:1px solid var(--line);align-items:flex-end}
+.composer textarea{flex:1;min-height:40px;max-height:140px;resize:vertical}
+.extract{border-left:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.extract h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0}
+.wa-back{display:none}
+@media (max-width:1180px){.wa-grid{grid-template-columns:240px minmax(0,1fr)}.extract{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:760px){
+  .wa-grid{grid-template-columns:minmax(0,1fr);min-height:0}
+  .chats{border-right:0;max-height:none}
+  .wa-grid.sel .chats{display:none}
+  .wa-grid:not(.sel) .conv,.wa-grid:not(.sel) .extract{display:none}
+  .wa-back{display:inline-flex}
+  .msgs{max-height:60vh}
+  .msg{max-width:88%}
+}
+/* Configuración → Agente e integraciones */
+.playground{display:flex;flex-direction:column;gap:8px;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:12px;max-height:420px;overflow:auto}
+.hours{display:grid;grid-template-columns:auto auto 1fr 1fr;gap:6px 10px;align-items:center}
+@media (max-width:639px){.hours{grid-template-columns:auto 1fr 1fr}.hours .hl{grid-column:1/-1}}
+.chats .filters .seg{align-self:stretch}

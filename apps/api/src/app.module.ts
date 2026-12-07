@@ -43,15 +43,21 @@ import { ArcaController, ArcaService } from './modules/invoicing/arca.service';
 import { InvoicesController, InvoicesService } from './modules/invoicing/invoices';
 import { JobsService } from './modules/jobs/jobs.service';
 import { PURCHASING_MODELS } from './modules/purchasing/models';
-import { LlmController, LlmService } from './modules/purchasing/llm';
+import { AiController, AiService } from './modules/ai/ai.service';
 import { PurchasingController, PurchasingService } from './modules/purchasing/purchasing';
+import { WHATSAPP_MODELS } from './modules/whatsapp/models';
+import { ConversationsController, WhatsappService, WhatsappSettingsController, WhatsappWebhookController } from './modules/whatsapp/whatsapp.service';
+import { AgentController, AgentService } from './modules/whatsapp/agent.service';
+import { WebhooksController, WebhooksService } from './modules/whatsapp/webhooks.service';
+import { RetentionController, RetentionService } from './modules/whatsapp/retention';
+import { FollowupsController, FollowupsService } from './modules/whatsapp/followups';
 
 /** Modelos compartidos entre módulos. */
 @Global()
 @Module({
   imports: [
     MongooseModule.forFeature([
-      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS, ...CUSTOMER_MODELS, ...ORDER_MODELS, ...BILLING_MODELS, ...INVOICING_MODELS, ...PURCHASING_MODELS }).map(([name, schema]) => ({ name, schema })),
+      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS, ...CUSTOMER_MODELS, ...ORDER_MODELS, ...BILLING_MODELS, ...INVOICING_MODELS, ...PURCHASING_MODELS, ...WHATSAPP_MODELS }).map(([name, schema]) => ({ name, schema })),
       { name: 'Settings', schema: settingsSchema },
     ]),
   ],
@@ -94,6 +100,8 @@ class HealthController {
             '*.pin',
             '*.token',
             '*.accessToken',
+            '*.apiKey',
+            '*.appSecret',
           ],
           censor: '[oculto]',
         },
@@ -105,7 +113,7 @@ class HealthController {
     MailModule,
     FilesModule,
   ],
-  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController, ArcaController, InvoicesController, LlmController, PurchasingController],
+  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController, ArcaController, InvoicesController, AiController, PurchasingController, WhatsappWebhookController, ConversationsController, WhatsappSettingsController, AgentController, WebhooksController, RetentionController, FollowupsController],
   providers: [
     AuthService,
     UsersService,
@@ -124,8 +132,13 @@ class HealthController {
     JobsService,
     ArcaService,
     InvoicesService,
-    LlmService,
+    AiService,
     PurchasingService,
+    WhatsappService,
+    AgentService,
+    WebhooksService,
+    RetentionService,
+    FollowupsService,
     RealtimeGateway,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },

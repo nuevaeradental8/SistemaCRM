@@ -4,7 +4,10 @@ import { Link } from 'react-router';
 import { useAuth } from '../../app/auth';
 import { SectionHeader, useFab } from '../../app/Layout';
 import { SECTIONS } from '../../app/nav';
-import { Empty } from '../../components/ui';
+import { Empty, errorText, useToast } from '../../components/ui';
+import { api } from '../../lib/api';
+import { useTransferProofs, type TransferProof } from '../whatsapp/api';
+import { useQueryClient } from '@tanstack/react-query';
 import { fmtDateTime } from '../../lib/format';
 import { creditPill, useAdjustments, useCustomers, useCustomerSummary, usePayments } from '../customers/api';
 import { AdjustmentForm, PaymentModal, VoidModal } from '../customers/Modals';
@@ -13,6 +16,91 @@ import { AccumulatedPanel, ManualInvoicePanel } from './InvoiceForms';
 const TABS = SECTIONS.find((s) => s.id === 'facturacion')!.tabs;
 const fmtDate = (d: string) => fmtDateTime(d).split(' ')[0]!.replace(',', '');
 type VoidTarget = { id: string; number: string; amountCents: number; customerName: string };
+
+/** Comprobantes de transferencia que mandaron los clientes por WhatsApp (10.2): se confirman con el cobro registrado. */
+function TransferProofsPanel() {
+  const { can } = useAuth();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const proofs = useTransferProofs('pendiente');
+  const [paying, setPaying] = useState<TransferProof | null>(null);
+  if (!proofs.data?.length) return null;
+  const resolve = async (p: TransferProof, body: object, ok: string) => {
+    try {
+      await api(`/transfer-proofs/${p.id}`, { method: 'PATCH', body });
+      await qc.invalidateQueries({ queryKey: ['transfer-proofs'] });
+      toast(ok);
+    } catch (e) {
+      toast(errorText(e), true);
+    }
+  };
+  return (
+    <section className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel-h">
+        <h2>Transferencias por confirmar</h2>
+        <span className="pill p-warn">{proofs.data.length}</span>
+      </div>
+      <div className="tablewrap">
+        <table className="rt">
+          <thead>
+            <tr>
+              <th>Recibido</th>
+              <th>Cliente</th>
+              <th>Pedido</th>
+              <th>Comprobante</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {proofs.data.map((p) => (
+              <tr key={p.id}>
+                <td data-label="Recibido">{fmtDateTime(p.createdAt)}</td>
+                <td data-label="Cliente">{p.customer ? <Link to={`/clientes/${p.customer.id}`}>{p.customer.name}</Link> : '—'}</td>
+                <td data-label="Pedido">{p.order ? `${p.order.number} · ${formatARS(p.order.totalCents)}` : '—'}</td>
+                <td data-label="Comprobante">
+                  {p.fileUrl ? (
+                    <a href={p.fileUrl} target="_blank" rel="noopener noreferrer">
+                      Ver foto
+                    </a>
+                  ) : (
+                    <span className="muted">Descargando…</span>
+                  )}
+                  {p.conversationId && (
+                    <>
+                      {' · '}
+                      <Link to={`/whatsapp/${p.conversationId}`}>Conversación</Link>
+                    </>
+                  )}
+                </td>
+                <td className="r full">
+                  {can('payments.register') && (
+                    <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                      <button className="btn sm pri" onClick={() => setPaying(p)} data-write>
+                        Registrar cobro y confirmar
+                      </button>
+                      <button className="btn sm" onClick={() => void resolve(p, { status: 'descartado' }, 'Comprobante descartado')} data-write>
+                        Descartar
+                      </button>
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {paying && (
+        <PaymentModal
+          customerId={paying.customer?.id}
+          amountCents={paying.order?.totalCents}
+          reference={`Comprobante por WhatsApp${paying.order ? ` · ${paying.order.number}` : ''}`}
+          onClose={() => setPaying(null)}
+          onSaved={(paymentId) => resolve(paying, { status: 'confirmado', paymentId }, 'Transferencia confirmada')}
+        />
+      )}
+    </section>
+  );
+}
 
 /** 7.9 Cobranzas (Etapa 3): saldos por cliente y pagos recibidos. Los pendientes por pedido y transferencia llegan con la Etapa 5. */
 export function CollectionsPage() {
@@ -118,6 +206,8 @@ export function CollectionsPage() {
           </div>
         )}
       </section>
+
+      <TransferProofsPanel />
 
       <section className="panel">
         <div className="panel-h" style={{ flexWrap: 'wrap', gap: 8 }}>

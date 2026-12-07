@@ -122,7 +122,7 @@ describe('venta de mostrador', () => {
 
   it('cuenta corriente: respeta el tope, el admin autoriza y el remito congela el saldo', async () => {
     const p = await product([10], 100_000);
-    const c = await customer();
+    const c = await customer({ phone: `+549223666${String(seq + 1).padStart(4, '0')}` });
     await reauth(t, admin.token);
     await api(admin.token).patch(`/customers/${c.id}/credit-limit`, { creditLimitCents: 200_000 });
     const ok = await api(ventas.token).post('/pos/checkout', sale(c.id, [line(p)], { posMethod: 'cuenta_corriente' }));
@@ -206,7 +206,7 @@ describe('caja del día', () => {
     // Usuario propio: los otros tests venden con `cajero` (la venta por la última unidad la gana cualquiera de los dos).
     const cajero = await loginAs(t, 'ventas', { name: 'Caja' });
     const p = await product([20], 10_000);
-    const c = await customer();
+    const c = await customer({ phone: `+549223666${String(seq + 1).padStart(4, '0')}` });
     await reauth(t, admin.token);
     await api(admin.token).patch(`/customers/${c.id}/credit-limit`, { creditLimitCents: 1_000_000 });
     expect((await api(cajero.token).post('/pos/checkout', sale(c.id, [line(p)]))).status).toBe(201); // 12.100 efectivo
@@ -234,7 +234,7 @@ describe('caja del día', () => {
 describe('remitos', () => {
   async function dispatched(method = 'cuenta_corriente') {
     const p = await product([10], 10_000);
-    const c = await customer();
+    const c = await customer({ phone: `+549223666${String(seq + 1).padStart(4, '0')}` });
     await reauth(t, admin.token);
     await api(admin.token).patch(`/customers/${c.id}/credit-limit`, { creditLimitCents: 1_000_000 });
     const o = (await api(ventas.token).post('/orders', { customerId: c.id, items: [line(p, 2)], payment: { method } })).body;
@@ -282,11 +282,16 @@ describe('remitos', () => {
     expect(mail.subject).toContain('Remito R 0003-');
     expect(mail.attachments![0]!.filename).toMatch(/^Remito-R-0003-\d{8}\.pdf$/);
     expect(mail.attachments![0]!.content.subarray(0, 5).toString()).toBe('%PDF-');
+    await reauth(t, admin.token);
+    const templates = { orderConfirmed: null, orderDispatched: null, documentSent: { name: 'envio_documento', language: 'es_AR' }, quoteSent: { name: 'envio_presupuesto', language: 'es_AR' }, restockAvailable: null };
+    expect((await api(admin.token).patch('/settings/whatsapp', { phoneNumberId: '', wabaId: '', templates })).status).toBe(200);
     const w = await api(ventas.token).post(`/remitos/${order.remitoId}/send`, { channel: 'whatsapp' });
     expect(w.body.sends.map((s: { channel: string; status: string }) => [s.channel, s.status])).toEqual([
       ['email', 'enviado'],
-      ['whatsapp', 'manual'],
+      ['whatsapp', 'en_cola'],
     ]);
+    await expect.poll(async () => (await api(ventas.token).get(`/remitos/${order.remitoId}`)).body.sends[1].status, { timeout: 5_000 }).toBe('enviado');
+    expect(t.meta.sent.at(-1)).toMatchObject({ type: 'template', template: { name: 'envio_documento', components: [{ type: 'header', parameters: [{ type: 'document', document: { filename: expect.stringMatching(/^Remito-R-0003-\d{8}\.pdf$/) } }] }, expect.anything()] } });
     expect((await api(deposito.token).post(`/remitos/${order.remitoId}/send`, { channel: 'whatsapp' })).status).toBe(403);
     const d = await api(ventas.token).post(`/remitos/${order.remitoId}/decision`, { decision: 'solo_remito', version: w.body.version });
     expect(d.body.state).toBe('solo_remito');

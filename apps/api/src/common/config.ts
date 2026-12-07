@@ -32,8 +32,18 @@ const schema = z.object({
   ARCA_TIMEOUT_MS: z.coerce.number().int().min(100).default(20_000),
   // Cola de tareas (Agenda): cada cuánto busca trabajos. `0` = no procesa (CLI).
   // IA (10.6): valores iniciales; después se administra desde Configuración. `fake` = proveedor simulado (tests).
-  LLM_PROVIDER: z.enum(['anthropic', 'fake']).default('anthropic'),
+  LLM_PROVIDER: z.enum(['anthropic', 'openai', 'gemini', 'fake']).default('anthropic'),
   LLM_API_KEY: z.string().min(1).optional(),
+  LLM_MODEL_CHAT: z.string().min(2).optional(),
+  LLM_MODEL_VISION: z.string().min(2).optional(),
+  // WhatsApp (10.6.4): valores iniciales. META_GRAPH_URL solo se cambia para el simulador de los tests.
+  WHATSAPP_TOKEN: z.string().min(1).optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().regex(/^\d+$/).optional(),
+  WHATSAPP_APP_SECRET: z.string().min(1).optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().min(16).optional(),
+  META_GRAPH_URL: z.string().url().default('https://graph.facebook.com/v23.0'),
+  // Webhooks salientes: solo los tests permiten URLs locales (protección SSRF, 16.6).
+  WEBHOOKS_ALLOW_PRIVATE: z.enum(['true', 'false']).default('false'),
   JOBS_PROCESS_EVERY_MS: z.coerce.number().int().min(0).default(3_000),
 });
 

@@ -120,12 +120,3 @@ export const extractionSchema = z
   .strict();
 export type Extraction = z.infer<typeof extractionSchema>;
 
-// --- Configuración → Agente e integraciones → Inteligencia artificial (10.6.1, Etapa 7: solo lectura de comprobantes) ---
-export const aiSettingsSchema = z
-  .object({
-    provider: z.enum(['anthropic']),
-    visionModel: z.string().trim().min(3).max(80).regex(/^[\w.-]+$/, 'Nombre de modelo inválido'),
-    visionTimeoutMs: z.number().int().min(5_000).max(300_000),
-  })
-  .strict();
-export const aiKeySchema = z.object({ apiKey: z.string().trim().min(20, 'La clave parece incompleta').max(400) }).strict();

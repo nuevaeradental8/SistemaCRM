@@ -17,7 +17,7 @@ const api = (token: string) => ({
 });
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
 const key = () => ({ 'Idempotency-Key': `k-${new Types.ObjectId().toHexString()}` });
-const fake = async () => (await import('../src/modules/purchasing/llm')).FakeLlm;
+const fake = async () => (await import('../src/modules/ai/fake')).FakeLlm;
 
 type Prod = { id: string; sku: string; lastCostCents: number | null; variants: { id: string; name: string; stock: number; minStock: number }[] };
 const product = async (sku: string) => {
@@ -161,17 +161,23 @@ describe('ingreso de mercadería con lectura del comprobante', () => {
 describe('Configuración → Inteligencia artificial', () => {
   it('la clave va cifrada, nunca vuelve y se reemplaza con contraseña reciente', async () => {
     const s0 = (await api(admin.token).get('/settings/ai/status')).body;
-    expect(s0).toMatchObject({ provider: 'anthropic', visionModel: 'claude-opus-5-5', simulated: true, hasKey: false });
-    expect((await api(admin.token).put('/settings/ai/api-key', { apiKey: 'sk-ant-prueba-0000000000000000wxyz' })).status).toBe(403);
+    expect(s0).toMatchObject({ models: { vision: { provider: 'anthropic', model: 'claude-opus-5-5' } }, simulated: true, keys: { anthropic: { hasKey: false }, openai: { hasKey: false }, gemini: { hasKey: false } } });
+    const key = { provider: 'openai', apiKey: 'sk-proj-prueba-0000000000000000wxyz' };
+    expect((await api(admin.token).put('/settings/ai/api-key', key)).status).toBe(403);
     await reauth(t, admin.token);
-    const s1 = await api(admin.token).put('/settings/ai/api-key', { apiKey: 'sk-ant-prueba-0000000000000000wxyz' });
+    const s1 = await api(admin.token).put('/settings/ai/api-key', key);
     expect(s1.status).toBe(200);
-    expect(s1.body).toMatchObject({ hasKey: true, last4: 'wxyz', setBy: expect.any(String) });
+    expect(s1.body.keys.openai).toMatchObject({ hasKey: true, last4: 'wxyz', setBy: expect.any(String) });
+    expect(JSON.stringify(s1.body)).not.toContain('sk-proj-prueba');
     const raw = await t.conn.collection('settings').findOne({ _id: 'main' as never });
-    expect(JSON.stringify(raw)).not.toContain('sk-ant-prueba');
+    expect(JSON.stringify(raw)).not.toContain('sk-proj-prueba');
     expect(JSON.stringify((await api(admin.token).get('/settings')).body)).not.toContain('keyEnc');
-    expect((await api(admin.token).post('/settings/ai/test')).body).toMatchObject({ ok: true, model: 'simulado' });
-    expect((await api(admin.token).patch('/settings/ai', { provider: 'anthropic', visionModel: 'claude-sonnet-5-5', visionTimeoutMs: 60_000 })).status).toBe(200);
+    expect((await api(admin.token).post('/settings/ai/test', { use: 'vision' })).body).toMatchObject({ ok: true, model: 'simulado' });
+    // Cambiar de proveedor y modelo, sin reiniciar.
+    const { models, monthlyBudgetUsd, alertAtPct, prices } = s0;
+    const p = await api(admin.token).patch('/settings/ai', { models: { ...models, vision: { ...models.vision, provider: 'openai', model: 'gpt-5', effort: null } }, monthlyBudgetUsd, alertAtPct, prices });
+    expect(p.status, JSON.stringify(p.body)).toBe(200);
+    expect((await api(admin.token).get('/settings/ai/status')).body.models.vision).toMatchObject({ provider: 'openai', model: 'gpt-5' });
     expect((await api(deposito.token).get('/settings/ai/status')).status).toBe(403);
   });
 });

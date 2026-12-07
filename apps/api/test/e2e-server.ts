@@ -19,6 +19,9 @@ async function main() {
   // Simulador de ARCA en un puerto fijo: Playwright provoca fallas con POST /__sim/fail-next.
   const { startArcaSim, selfSignedCert } = await import('./arca-sim');
   const sim = await startArcaSim(Number(process.env.ARCA_SIM_PORT ?? 3199), 3_000);
+  // Simulador de Meta (WhatsApp) en un puerto fijo: Playwright manda mensajes de clientes con POST /__sim/inbound.
+  const meta = await import('./meta-sim');
+  const metaSim = await meta.startMetaSim(Number(process.env.META_SIM_PORT ?? 3198), `http://127.0.0.1:${process.env.PORT ?? '3000'}/api/v1/whatsapp/webhook`);
   const uri = new URL(rs.getUri());
   uri.pathname = '/ned_e2e';
   Object.assign(process.env, {
@@ -39,6 +42,11 @@ async function main() {
     JOBS_PROCESS_EVERY_MS: '300',
     // Lectura de comprobantes con el proveedor de IA simulado (sin servicios externos).
     LLM_PROVIDER: 'fake',
+    META_GRAPH_URL: metaSim.url,
+    WHATSAPP_TOKEN: meta.META_TOKEN,
+    WHATSAPP_PHONE_NUMBER_ID: meta.META_PHONE_ID,
+    WHATSAPP_APP_SECRET: meta.META_APP_SECRET,
+    WHATSAPP_VERIFY_TOKEN: meta.META_VERIFY_TOKEN,
   });
 
   const { AppModule } = await import('../src/app.module');
@@ -46,7 +54,7 @@ async function main() {
   const { MailService } = await import('../src/modules/mail/mail.service');
   const { hashSecret } = await import('../src/modules/auth/password');
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'], bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'], bufferLogs: true, rawBody: true });
   setupApp(app);
   app.get(MailService).outbox = []; // los emails quedan en memoria
   const conn = app.get<Connection>(getConnectionToken());
@@ -58,13 +66,17 @@ async function main() {
     { name: 'Hernán', email: 'hernan@ejemplo.test', role: 'deposito', passwordHash, pinHash, example: true },
     { name: 'Cristian', email: 'cristian@ejemplo.test', role: 'reparto', passwordHash, pinHash, example: true },
   ]);
-  const { seedCustomers, seedInventory, seedInvoices, seedOrders, seedPurchasing, seedSales } = await import('../src/cli/example-data');
+  const { seedCustomers, seedInventory, seedInvoices, seedOrders, seedPurchasing, seedSales, seedWhatsapp } = await import('../src/cli/example-data');
   await seedInventory(conn);
   await seedCustomers(conn);
   await seedOrders(conn);
   await seedSales(conn);
   await seedInvoices(conn);
   await seedPurchasing(conn);
+  await seedWhatsapp(conn);
+  // El bot atiende todo el día (los E2E pueden correr de noche).
+  const allDay = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, { from: '00:00', to: '23:59' }]));
+  await conn.collection('settings').updateOne({ _id: 'main' as never }, { $set: { 'agent.hours': allDay } });
   // ARCA por webservice contra el simulador, con un certificado autofirmado.
   await conn.collection('settings').updateOne({ _id: 'main' as never }, { $set: { 'arca.mode': 'webservice', 'arca.cuit': '20123456786' } });
   const { ArcaService } = await import('../src/modules/invoicing/arca.service');
@@ -87,6 +99,7 @@ async function main() {
   const stop = async () => {
     await app.close();
     await sim.close();
+    await metaSim.close();
     await rs.stop();
     process.exit(0);
   };

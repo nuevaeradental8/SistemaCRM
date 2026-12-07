@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { Connection, Model } from 'mongoose';
 import request from 'supertest';
 import { inject } from 'vitest';
+import { META_APP_SECRET, META_PHONE_ID, META_TOKEN, META_VERIFY_TOKEN, startMetaSim, type MetaSim } from './meta-sim';
 
 /** Configura el entorno antes de importar la app (config() se lee una sola vez por archivo de test). */
 export function testEnv() {
@@ -42,16 +43,28 @@ export interface TestApp {
   conn: Connection;
   outbox: { to: string; subject: string; text: string }[];
   http: () => ReturnType<typeof request>;
+  /** Simulador de la Cloud API de WhatsApp (Meta). */
+  meta: MetaSim;
   close: () => Promise<void>;
 }
 
 export async function createTestApp(): Promise<TestApp> {
   testEnv();
+  // WhatsApp apunta al simulador de Meta (y permite webhooks salientes a localhost, para el receptor de prueba).
+  const meta = await startMetaSim();
+  Object.assign(process.env, {
+    META_GRAPH_URL: meta.url,
+    WHATSAPP_TOKEN: META_TOKEN,
+    WHATSAPP_PHONE_NUMBER_ID: META_PHONE_ID,
+    WHATSAPP_APP_SECRET: META_APP_SECRET,
+    WHATSAPP_VERIFY_TOKEN: META_VERIFY_TOKEN,
+    WEBHOOKS_ALLOW_PRIVATE: 'true',
+  });
   const { AppModule } = await import('../src/app.module');
   const { setupApp } = await import('../src/setup');
   const { MailService } = await import('../src/modules/mail/mail.service');
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = mod.createNestApplication<NestExpressApplication>({ logger: false });
+  const app = mod.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
   setupApp(app);
   await app.init();
   const conn = app.get<Connection>(getConnectionToken());
@@ -63,10 +76,12 @@ export async function createTestApp(): Promise<TestApp> {
     conn,
     outbox: mail.outbox,
     http: () => request(app.getHttpServer()),
+    meta,
     close: async () => {
       await conn.dropDatabase();
       await conn.useDb(`${conn.name}_audit`).dropDatabase();
       await app.close();
+      await meta.close();
     },
   };
 }

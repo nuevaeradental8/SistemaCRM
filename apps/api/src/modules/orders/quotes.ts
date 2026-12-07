@@ -25,6 +25,8 @@ import { AuditService } from '../audit/audit.service';
 import type { CustomerDoc } from '../customers/models';
 import type { ProductDoc } from '../inventory/models';
 import { SettingsService } from '../settings/settings.service';
+import { WebhooksService } from '../whatsapp/webhooks.service';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { addDays, buildLines, endOfDayAR, lineView, todayAR, type Who } from './lines';
 import type { LineItemDoc, QuoteDoc } from './models';
 import { OrdersService, whoOf } from './orders';
@@ -55,6 +57,8 @@ export class QuotesService implements OnModuleInit {
     private readonly files: FilesService,
     private readonly mail: MailService,
     private readonly jobs: JobsService,
+    private readonly wa: WhatsappService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   onModuleInit() {
@@ -237,7 +241,7 @@ export class QuotesService implements OnModuleInit {
   }
 
   /**
-   * Envía y pasa a "enviado". Email: con el PDF adjunto. WhatsApp: se registra a mano hasta la Etapa 8 (decisión 84).
+   * Envía y pasa a "enviado". Email: con el PDF adjunto. WhatsApp: el PDF por la cola de envíos (10.4).
    */
   async send(id: string, input: z.infer<typeof quoteSendSchema>, who: Who) {
     let to = '';
@@ -249,10 +253,17 @@ export class QuotesService implements OnModuleInit {
     }
     await withTransaction(this.conn, async (session) => {
       const q = await this.forAction(session, id, input.version, ['borrador', 'enviado', 'aceptado'], 'Solo se envían presupuestos abiertos o aceptados.');
-      const status = input.channel === 'email' ? 'enviado' : 'manual';
+      let providerId: string | null = null;
+      if (input.channel === 'whatsapp') {
+        const c = await this.customers.findById(q.customerId, { name: 1 }).lean<CustomerDoc>();
+        const name = c?.name ?? '';
+        const r = await this.wa.sendDocument(q.customerId, { text: `Hola ${name}: te enviamos el presupuesto ${q.number}, válido hasta el ${dateAR(q.validUntil)}.`, template: 'quoteSent', params: [name, q.number, dateAR(q.validUntil)] }, await this.pdf(id, q), { collection: 'quotes', id: q._id }, who.userId);
+        providerId = r.messageId;
+      }
+      const status = input.channel === 'email' ? 'enviado' : 'en_cola';
       await this.quotes.updateOne(
         { _id: q._id, version: q.version },
-        { $push: { sends: { channel: input.channel, at: new Date(), userId: new Types.ObjectId(who.userId), status, providerId: null } } },
+        { $push: { sends: { channel: input.channel, at: new Date(), userId: new Types.ObjectId(who.userId), status, providerId } } },
         { session },
       );
       await this.save(session, q, { status: q.status === 'borrador' ? 'enviado' : q.status }, who, 'sent', { channel: input.channel });
@@ -269,6 +280,8 @@ export class QuotesService implements OnModuleInit {
         });
       }
     });
+    const sent = await this.quotes.findById(id, { number: 1, customerId: 1, totals: 1 }).lean<QuoteDoc>();
+    if (sent) await this.webhooks.emit('quote.sent', { id, number: sent.number, customerId: String(sent.customerId), channel: input.channel, totalCents: sent.totals.totalCents });
     return this.get(id);
   }
 

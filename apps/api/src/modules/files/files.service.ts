@@ -2,11 +2,12 @@ import { Controller, Get, Injectable, Module, Param, Query, Res } from '@nestjs/
 import { InjectModel, MongooseModule } from '@nestjs/mongoose';
 import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Schema, type Model } from 'mongoose';
 import { Public } from '../../common/auth-context';
 import { config } from '../../common/config';
+import { op } from '../../common/db';
 import { hmac, safeEqual } from '../../common/crypto';
 import { AppError, forbidden, notFound } from '../../common/errors';
 
@@ -102,6 +103,19 @@ export class FilesService {
     if (!meta) throw notFound();
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- id validado con regex de UUID
     return { kind: meta.kind, data: await readFile(join(this.dir(), id)) };
+  }
+
+  /** Borra el archivo y sus metadatos (conservación de conversaciones, 10.6.7). Devuelve los bytes liberados. */
+  async remove(id: string) {
+    if (!/^[0-9a-f-]{36}$/.test(id)) return 0;
+    const meta = await this.files.findByIdAndDelete(id).lean();
+    await rm(join(this.dir(), id), { force: true });
+    return meta?.size ?? 0;
+  }
+
+  async sizes(ids: string[]) {
+    const rows = await this.files.find({ _id: op({ $in: ids }) }, { size: 1 }).lean();
+    return rows.reduce((a, r) => a + r.size, 0);
   }
 }
 

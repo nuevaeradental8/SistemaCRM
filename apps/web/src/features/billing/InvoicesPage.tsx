@@ -7,7 +7,7 @@ import { SectionHeader } from '../../app/Layout';
 import { SECTIONS } from '../../app/nav';
 import { Empty, errorText, Field, Modal, useToast } from '../../components/ui';
 import { api, ApiError, downloadPdf, getToken } from '../../lib/api';
-import { fmtDateTime } from '../../lib/format';
+import { fmtDateTime, sendLabel } from '../../lib/format';
 import { INVOICE_PILL, invoiceLabel, useInvoice, useInvoices, useSettlement, type Invoice, type Remito } from './api';
 
 const TABS = SECTIONS.find((s) => s.id === 'facturacion')!.tabs;
@@ -298,7 +298,7 @@ function InvoiceDetail({ id }: { id: string }) {
             Cuotas del Círculo: {i.installments.map((x) => `${x.n}/${x.of} ${x.period} ${formatARS(x.amountCents)}${x.voided ? ' (anulada)' : ''}`).join(' · ')}
           </div>
         )}
-        {i.sends.length > 0 && <div className="sub2">Envíos: {i.sends.map((s) => `${s.channel === 'email' ? `email a ${s.to}` : 'WhatsApp (registrado a mano)'} · ${fmtDateTime(s.at)}`).join(' — ')}</div>}
+        {i.sends.length > 0 && <div className="sub2">Envíos: {i.sends.map((s) => `${sendLabel(s)} · ${fmtDateTime(s.at)}`).join(' — ')}</div>}
         <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
           <Link className="btn sm" to={`/clientes/${i.customerId}`}>
             Ver ficha del cliente

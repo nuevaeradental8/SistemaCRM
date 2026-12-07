@@ -19,6 +19,7 @@ import { MailService } from '../mail/mail.service';
 import { whoOf, type Who } from '../orders/lines';
 import type { LineItemDoc, OrderDoc } from '../orders/models';
 import { SettingsService } from '../settings/settings.service';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 import type { SettingsData } from '../settings/settings.model';
 import type { IssuerSnapshot, PartySnapshot, RemitoDoc } from './models';
 import { dateAR, quoteDocData, remitoDocData, renderDoc } from './pdf';
@@ -142,6 +143,7 @@ export class RemitosService {
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly mail: MailService,
+    private readonly wa: WhatsappService,
   ) {}
 
   private async find(id: string, session?: ClientSession) {
@@ -224,7 +226,7 @@ export class RemitosService {
     return { filename: `Remito-R-${r.formatted}.pdf`, data: await renderDoc(remitoDocData(r), await this.logo(r.issuer.logoFileId)) };
   }
 
-  /** Email con el PDF adjunto. WhatsApp: se registra a mano hasta que exista el módulo (Etapa 8). */
+  /** Email con el PDF adjunto, o WhatsApp por la cola de envíos (10.4): queda "en cola" hasta que Meta lo acepta. */
   async send(id: string, input: z.infer<typeof docSendSchema>, who: Who) {
     const r = await this.find(id);
     if (r.voided) throw badState('El remito está anulado.');
@@ -241,7 +243,13 @@ export class RemitosService {
         attachments: [{ filename, content: data, contentType: 'application/pdf' }],
       });
     }
-    const send = { channel: input.channel, to, at: new Date(), userId: new Types.ObjectId(who.userId), status: input.channel === 'email' ? 'enviado' : 'manual' };
+    let providerId: string | null = null;
+    if (input.channel === 'whatsapp') {
+      const q = await this.wa.sendDocument(r.customerId, { text: `Hola ${r.customer.name}: te enviamos el remito R ${r.formatted} del pedido ${r.orderNumber}.`, template: 'documentSent', params: [r.customer.name, `remito R ${r.formatted}`] }, await this.pdf(id), { collection: 'remitos', id: r._id }, who.userId);
+      to = q.to;
+      providerId = q.messageId;
+    }
+    const send = { channel: input.channel, to, at: new Date(), userId: new Types.ObjectId(who.userId), status: input.channel === 'email' ? 'enviado' : 'en_cola', providerId };
     await this.remitos.updateOne({ _id: r._id }, { $push: { sends: send } });
     await this.audit.record(who, { action: 'remito.send', entity: 'remito', entityId: id, details: { number: r.formatted, channel: input.channel } });
     return this.get(id);

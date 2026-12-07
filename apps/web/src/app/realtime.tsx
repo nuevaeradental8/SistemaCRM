@@ -35,6 +35,10 @@ const QUERIES_BY_ENTITY: Record<string, string[][]> = {
   goodsReceipt: [['goods-receipts'], ['purchase-orders'], ['replenishment']],
   // La venta en curso no se invalida (se pisaría lo que se está cargando): solo la lista de pausadas.
   posDraft: [['pos-paused']],
+  conversation: [['conversations'], ['conversation']],
+  whatsappMessage: [['conversation-messages'], ['conversations']],
+  transferProof: [['transfer-proofs']],
+  restockAlert: [['restock-alerts']],
 };
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {

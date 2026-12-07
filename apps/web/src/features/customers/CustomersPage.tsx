@@ -3,7 +3,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../app/auth';
 import { SectionHeader, useFab } from '../../app/Layout';
-import { Empty } from '../../components/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { Empty, errorText, useToast } from '../../components/ui';
+import { api } from '../../lib/api';
+import { useConversations } from '../whatsapp/api';
 import { fmtDateTime } from '../../lib/format';
 import { creditPill, useCustomer, useCustomerSummary, useCustomers, useLedger, type Customer, type CustomerFilter } from './api';
 import { CustomerOrders } from '../orders/CustomerOrders';
@@ -185,6 +188,7 @@ function CustomerDetail({ id }: { id: string }) {
       </section>
       <LedgerPanel c={c} />
       <CustomerOrders customerId={c.id} />
+      {(can('whatsapp.reply') || can('settings.agent')) && <CustomerWhatsapp customerId={c.id} />}
       <p className="sub">El historial de consumo se suma en la Etapa 9; los remitos sin facturar, en la Etapa 5.</p>
       {modal === 'edit' && <CustomerModal customer={c} onClose={() => setModal(null)} />}
       {modal === 'pay' && <PaymentModal customerId={c.id} onClose={() => setModal(null)} />}
@@ -309,6 +313,50 @@ function LedgerPanel({ c }: { c: Customer }) {
           </button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Conversaciones de WhatsApp del cliente; el admin puede borrarlas ya si el cliente lo pide (Ley 25.326, 10.6.7). */
+function CustomerWhatsapp({ customerId }: { customerId: string }) {
+  const { can } = useAuth();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const convs = useConversations({ customerId });
+  const list = convs.data ?? [];
+  if (!list.length && !can('settings.agent')) return null;
+  const remove = async () => {
+    if (!confirm('¿Borrar todas las conversaciones de WhatsApp de este cliente? No se puede deshacer. Sus pedidos y comprobantes quedan.')) return;
+    try {
+      const r = await api<{ conversations: number; messages: number }>(`/customers/${customerId}/conversations`, { method: 'DELETE' });
+      await qc.invalidateQueries({ queryKey: ['conversations'] });
+      toast(`Se borraron ${r.conversations} conversaciones (${r.messages} mensajes)`);
+    } catch (e) {
+      toast(errorText(e), true);
+    }
+  };
+  return (
+    <section className="panel">
+      <div className="panel-h">
+        <h2>WhatsApp</h2>
+        {can('settings.agent') && list.length > 0 && (
+          <button className="btn sm danger" onClick={() => void remove()} data-write>
+            Borrar conversaciones 🔒
+          </button>
+        )}
+      </div>
+      <div className="panel-b">
+        {list.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>Sin conversaciones.</p>
+        ) : (
+          list.map((x) => (
+            <p key={x.id} style={{ margin: 0 }}>
+              <Link to={`/whatsapp/${x.id}`}>Ver conversación</Link> <span className="muted">· último mensaje {fmtDateTime(x.lastMessageAt)}</span>
+              {x.status === 'humano' && <span className="pill p-info"> Persona</span>}
+            </p>
+          ))
+        )}
+      </div>
     </section>
   );
 }

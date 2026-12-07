@@ -39,6 +39,8 @@ export interface Order {
   creditOverride: { at: string; reason: string } | null;
   credit: { balance: number; total: number; limit: number; excess: number } | null;
   quoteId: string | null;
+  /** Pedido tomado por el agente de WhatsApp: su conversación (null si se borró por antigüedad). */
+  conversationId?: string | null;
   repeatOfOrderId: string | null;
   deliveryNote: string;
   delivery: {
