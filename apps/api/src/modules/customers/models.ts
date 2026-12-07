@@ -111,7 +111,7 @@ export interface PaymentDoc {
   customerId: Types.ObjectId;
   at: Date;
   amountCents: number;
-  kind: 'cobro' | 'nota_credito_interna' | 'descuento' | 'acreditacion';
+  kind: 'cobro' | 'nota_credito_interna' | 'descuento' | 'acreditacion' | 'reintegro';
   method: string | null;
   reference: string;
   allocations: { orderId?: Types.ObjectId; remitoId?: Types.ObjectId; invoiceId?: Types.ObjectId; chargeId?: Types.ObjectId; amountCents: number }[];

@@ -46,6 +46,7 @@ import { PURCHASING_MODELS } from './modules/purchasing/models';
 import { AiController, AiService } from './modules/ai/ai.service';
 import { PurchasingController, PurchasingService } from './modules/purchasing/purchasing';
 import { WHATSAPP_MODELS } from './modules/whatsapp/models';
+import { RETURN_MODELS, ReturnsController, ReturnsService } from './modules/returns/returns';
 import { ConversationsController, WhatsappService, WhatsappSettingsController, WhatsappWebhookController } from './modules/whatsapp/whatsapp.service';
 import { AgentController, AgentService } from './modules/whatsapp/agent.service';
 import { WebhooksController, WebhooksService } from './modules/whatsapp/webhooks.service';
@@ -57,7 +58,7 @@ import { FollowupsController, FollowupsService } from './modules/whatsapp/follow
 @Module({
   imports: [
     MongooseModule.forFeature([
-      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS, ...CUSTOMER_MODELS, ...ORDER_MODELS, ...BILLING_MODELS, ...INVOICING_MODELS, ...PURCHASING_MODELS, ...WHATSAPP_MODELS }).map(([name, schema]) => ({ name, schema })),
+      ...Object.entries({ ...MODELS, ...INVENTORY_MODELS, ...CUSTOMER_MODELS, ...ORDER_MODELS, ...BILLING_MODELS, ...INVOICING_MODELS, ...PURCHASING_MODELS, ...WHATSAPP_MODELS, ...RETURN_MODELS }).map(([name, schema]) => ({ name, schema })),
       { name: 'Settings', schema: settingsSchema },
     ]),
   ],
@@ -113,7 +114,7 @@ class HealthController {
     MailModule,
     FilesModule,
   ],
-  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController, ArcaController, InvoicesController, AiController, PurchasingController, WhatsappWebhookController, ConversationsController, WhatsappSettingsController, AgentController, WebhooksController, RetentionController, FollowupsController],
+  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController, ArcaController, InvoicesController, AiController, PurchasingController, WhatsappWebhookController, ConversationsController, WhatsappSettingsController, AgentController, WebhooksController, RetentionController, FollowupsController, ReturnsController],
   providers: [
     AuthService,
     UsersService,
@@ -139,6 +140,7 @@ class HealthController {
     WebhooksService,
     RetentionService,
     FollowupsService,
+    ReturnsService,
     RealtimeGateway,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },

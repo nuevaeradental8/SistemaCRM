@@ -305,7 +305,8 @@ export class PosService {
     const from = new Date(`${date}T00:00:00-03:00`);
     const to = endOfDayAR(date);
     const [pays, ccSales] = await Promise.all([
-      this.payments.find({ kind: 'cobro', cashRegister: true, voided: null, at: op({ $gte: from, $lte: to }) }).lean<PaymentDoc[]>(),
+      // Los reintegros en efectivo de una devolución (6.13) restan.
+      this.payments.find({ kind: op({ $in: ['cobro', 'reintegro'] }), cashRegister: true, voided: null, at: op({ $gte: from, $lte: to }) }).lean<PaymentDoc[]>(),
       this.orders.find({ source: 'pos', 'payment.method': 'cuenta_corriente', status: 'entregado', createdAt: op({ $gte: from, $lte: to }) }).lean<OrderDoc[]>(),
     ]);
     const cids = [...pays.map((p) => p.customerId), ...ccSales.map((o) => o.customerId)];
@@ -326,7 +327,7 @@ export class PosService {
         userId: p.userId ? String(p.userId) : null,
         userName: user(p.userId)?.name ?? null,
         method: p.method ?? '',
-        amountCents: p.amountCents,
+        amountCents: (p.kind as string) === 'reintegro' ? -p.amountCents : p.amountCents,
         inRegister: true,
       })),
       ...ccSales.map((o) => ({

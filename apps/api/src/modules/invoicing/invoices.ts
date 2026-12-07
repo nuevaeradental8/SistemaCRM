@@ -73,6 +73,7 @@ interface Draft {
   receptorDocument: string;
   partyOverride?: InvoiceDoc['customer'];
   associatedInvoiceId?: Types.ObjectId;
+  returnId?: Types.ObjectId;
 }
 
 /** Facturación electrónica (6.7, 6.8, 9). La factura se arma en una transacción; el CAE se pide después, en la cola. */
@@ -208,6 +209,7 @@ export class InvoicesService implements OnModuleInit {
       receptor: { ...receptorDoc(d.receptorDocument), condIvaId: IVA_CONDITION_ID[d.customer.ivaCondition] ?? 5 },
       arca: { status: manual ? 'pendiente_manual' : 'pendiente', source: manual ? 'manual' : 'webservice', env: s.arca.env, cae: null, caeExpiry: null, cbteDate: null, requestedAt: null, attempts: 0, attemptNumber: null, observations: [] },
       associatedInvoiceId: d.associatedInvoiceId ?? null,
+      returnId: d.returnId ?? null,
       issuedAt: new Date(),
       issuer: { ...issuerSnapshot(s, 'factura'), arcaCuit: s.arca.cuit || s.business.cuit || '' },
       customer: d.partyOverride ?? partySnapshot(d.customer),
@@ -380,6 +382,10 @@ export class InvoicesService implements OnModuleInit {
             { session, ordered: true },
           );
         }
+      } else if (i.type === 'nota_credito' && i.returnId) {
+        // 6.13: devolución facturada. Solo acredita lo devuelto; la factura sigue vigente.
+        await post({ customerId: i.customerId, type: 'nota_credito', creditCents: i.totals.totalCents, description: `${label} · devolución` });
+        await this.conn.collection('returns').updateOne({ _id: i.returnId }, { $set: { creditNoteStatus: 'autorizado' } }, { session });
       } else if (i.type === 'nota_credito' && i.associatedInvoiceId) {
         // Anulación: revierte lo que asentó la factura, libera los remitos y da de baja las cuotas.
         const orig = await this.invoices.findById(i.associatedInvoiceId).session(session).lean<InvoiceDoc>();
@@ -465,12 +471,46 @@ export class InvoicesService implements OnModuleInit {
     return this.get(id);
   }
 
+  /**
+   * 6.13: nota de crédito parcial por una devolución, dentro de la transacción de la devolución. Los renglones vienen
+   * con el precio y el descuento del remito; el descuento de la factura se aplica igual que en ella.
+   */
+  async creditNoteForReturnInTx(session: ClientSession, invoiceId: Types.ObjectId, lines: InvoiceLine[], returnId: Types.ObjectId, who: Who) {
+    const i = await this.find(String(invoiceId), session);
+    if (i.type !== 'factura' || i.arca.status !== 'autorizado') throw badState('La factura todavía no tiene CAE: esperá a que se autorice para hacer la devolución.');
+    if (i.voided || i.voidedBy) throw badState('La factura está anulada.');
+    const s = await this.settings.get();
+    const c = await this.customerFor(String(i.customerId), session);
+    return this.insert(
+      session,
+      {
+        type: 'nota_credito',
+        letter: i.letter,
+        customer: c,
+        lines,
+        discountPct: i.discountPct,
+        payment: { method: i.payment.method, installments: i.payment.installments as 1 | 3 | 6 },
+        surchargeBps: 0,
+        remitos: [],
+        manualInvoice: false,
+        forceManual: i.arca.source === 'manual' && s.arca.mode === 'manual',
+        receptorDocument: i.receptor.docNro === '0' ? '' : i.receptor.docNro,
+        partyOverride: i.customer,
+        associatedInvoiceId: i._id,
+        returnId,
+      },
+      who,
+      s,
+    );
+  }
+
   /** Anular (admin): nota de crédito electrónica por el total, asociada. Al autorizarse revierte la factura. */
   async void(id: string, input: z.infer<typeof invoiceVoidSchema>, key: string | undefined, who: Who) {
     const r = await idempotent(this.conn, who.userId, key, async (session) => {
       const i = await this.find(id, session);
       if (i.type !== 'factura' || i.arca.status !== 'autorizado') throw badState('Solo se anulan facturas autorizadas.');
       if (i.voided || i.voidedBy) throw badState('Esta factura ya tiene una nota de crédito.');
+      if (await this.invoices.exists({ associatedInvoiceId: i._id, returnId: op({ $ne: null }) }).session(session)) throw badState('La factura tiene devoluciones con nota de crédito: lo que queda se devuelve con otra devolución.');
       const s = await this.settings.get();
       const c = await this.customerFor(String(i.customerId), session);
       const res = await this.insert(
