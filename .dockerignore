@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+.git
+.github
+.claude
+.env
+.env.*
+!.env.example
+deploy/.env
+uploads
+apps/api/uploads
