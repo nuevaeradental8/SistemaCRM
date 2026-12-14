@@ -516,3 +516,6 @@ td.c, th.c { text-align: center; }
 .sev.bad { background: var(--bad); } .sev.warn { background: var(--warn); } .sev.info { background: var(--info); }
 .todo-i .go { font-size: 12px; color: var(--muted); white-space: nowrap; }
 @media (max-width: 760px) { .todo-i { padding: 11px 12px; gap: 10px; } }
+/* Aviso de tope en la tarjeta: opciones apiladas, con texto que puede ocupar dos líneas. */
+.authbox .row { flex-direction: column; align-items: stretch; }
+.authbox .btn { white-space: normal; text-align: center; height: auto; line-height: 1.3; padding-top: 6px; padding-bottom: 6px; }
