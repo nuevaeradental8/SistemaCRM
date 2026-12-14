@@ -163,7 +163,7 @@ button.alt{background:#fff;color:#1f6f5b;border:1px solid #1f6f5b}</style></head
 <option value="5491150000000">Número desconocido (sin cliente)</option></select></label>
 <label>u otro número <input id="other" placeholder="549223…" size="14"></label></div>
 <div id="chat"></div>
-<form id="f"><input id="t" autocomplete="off" placeholder="Ej.: 2 cajas de guantes M a la cuenta corriente"><button>Enviar</button><button type="button" class="alt" id="photo" title="Manda una foto (por ejemplo, un comprobante de transferencia)">📷 Foto</button></form>
+<form id="f"><input id="t" autocomplete="off" placeholder="Ej.: 2 cajas de guantes M a la cuenta corriente · presupuesto de 3 cajas de guantes S"><button>Enviar</button><button type="button" class="alt" id="photo" title="Manda una foto (por ejemplo, un comprobante de transferencia)">📷 Foto</button></form>
 <script>
 const $=s=>document.querySelector(s);const num=()=>($('#other').value.replace(/\\D/g,'')||$('#who').value);
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
