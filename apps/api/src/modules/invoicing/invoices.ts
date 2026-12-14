@@ -670,28 +670,59 @@ export class InvoicesService implements OnModuleInit {
     };
   }
 
-  /** Archivo de liquidación (generador intercambiable por formato). TODO(confirmar) 15.5: formato real del Círculo. */
+  /** Archivo de liquidación del Círculo (7.9), con el formato de la muestra que entrega el negocio (decisión 193). */
   async settlementFile(period: string) {
     const s = await this.settings.get();
-    const st = await this.settlement(period);
-    const gen = CIRCULO_FORMATS[s.circulo.fileFormat];
-    return { filename: `circulo-${period}.txt`, content: gen(st, s.business.name, s.arca.cuit || s.business.cuit || '') };
+    const rows = await this.installments.find({ period, voided: false }).lean<CirculoInstallmentDoc[]>();
+    const invs = await this.invoices.find({ _id: op({ $in: rows.map((r) => r.invoiceId) }) }, { letter: 1, pointOfSale: 1, number: 1, issuedAt: 1, 'arca.cbteDate': 1 }).lean<InvoiceDoc[]>();
+    const lines = rows.map((r) => {
+      const i = invs.find((x) => x._id.equals(r.invoiceId));
+      if (!i?.number) throw new AppError('VALIDATION_ERROR', 409, `${r.invoiceLabel} todavía no tiene número de ARCA.`);
+      const d = i.arca.cbteDate ? fmtArcaDate(i.arca.cbteDate) : todayAR(i.issuedAt);
+      return { license: r.license, letter: i.letter, pointOfSale: i.pointOfSale, number: i.number, date: addMonthsClamped(d, r.n - 1), amountCents: r.amountCents };
+    });
+    return { filename: `circulo-${period}.txt`, content: CIRCULO_FORMATS[s.circulo.fileFormat](lines, todayAR()) };
   }
 }
 
 const fmtArcaDate = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d);
+/** Misma fecha n meses después; si ese mes no tiene el día (31), el último del mes. */
+export function addMonthsClamped(isoDate: string, months: number) {
+  const [y, m, d] = isoDate.split('-').map(Number) as [number, number, number];
+  const total = y * 12 + (m - 1) + months;
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12) + 1;
+  const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+}
 
-type Settlement = Awaited<ReturnType<InvoicesService['settlement']>>;
-const pad = (v: string | number, n: number) => String(v).padStart(n, '0').slice(-n);
-const rpad = (v: string, n: number) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().padEnd(n, ' ').slice(0, n);
-/** Formatos del archivo del Círculo. `v1`: ancho fijo como en la demo (cabecera, una línea por cuota y total). */
-export const CIRCULO_FORMATS: Record<'v1', (s: Settlement, business: string, cuit: string) => string> = {
-  v1: (s, business, cuit) =>
-    [
-      `H${rpad(business, 20)}${pad(cuit, 11)}${s.period.replace('-', '')}${pad(s.items.length, 5)}`,
-      ...s.items.map((i) => `D${rpad(i.license.replace(/^MP\s*/i, ''), 6)}${pad(i.cuit, 11)}${rpad(i.invoice.replace(/\s+/g, ''), 18)}${pad(i.n, 2)}/${pad(i.of, 2)}${pad(i.amountCents, 12)}`),
-      `T${pad(s.items.length, 5)}${pad(s.totalCents, 14)}`,
-    ].join('\n'),
+export interface CirculoLine {
+  license: string;
+  letter: string;
+  pointOfSale: number;
+  number: number;
+  /** AAAA-MM-DD: fecha de la cuota (la de la compra, corrida un mes por cuota). */
+  date: string;
+  amountCents: number;
+}
+const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+/**
+ * Formato del Círculo Odontológico (muestra del negocio): ancho fijo de 59 caracteres, CRLF, una línea por cuota del
+ * período, sin cabecera ni total, ordenado por letra, fecha y número. Las notas de crédito no van.
+ *   matrícula (5, ceros a la izquierda) · fecha de la cuota dd/mm/aaaa · "FAC  " · letra · punto de venta (4) ·
+ *   " " · número (8) · 4 espacios · fecha de generación dd/mm/aaaa · importe con punto decimal alineado a la derecha (11)
+ */
+export const CIRCULO_FORMATS: Record<'v1', (lines: CirculoLine[], generatedOn: string) => string> = {
+  v1: (lines, generatedOn) =>
+    [...lines]
+      .sort((a, b) => a.letter.localeCompare(b.letter) || a.date.localeCompare(b.date) || a.pointOfSale - b.pointOfSale || a.number - b.number)
+      .map((l) => {
+        const license = l.license.replace(/\D/g, '');
+        if (!license || license.length > 5) throw new AppError('VALIDATION_ERROR', 409, `La matrícula "${l.license}" no tiene entre 1 y 5 dígitos: corregila en la ficha del cliente.`);
+        const amount = `${Math.floor(l.amountCents / 100)}.${String(l.amountCents % 100).padStart(2, '0')}`;
+        return `${license.padStart(5, '0')}${ddmmyyyy(l.date)}FAC  ${l.letter}${String(l.pointOfSale).padStart(4, '0')} ${String(l.number).padStart(8, '0')}    ${ddmmyyyy(generatedOn)}${amount.padStart(11, ' ')}\r\n`;
+      })
+      .join(''),
 };
 
 @Controller()
