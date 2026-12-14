@@ -135,7 +135,7 @@ test('flujo principal: pedido por WhatsApp → confirmar → tanda → entregar 
   const card = page.getByRole('article', { name: `Pedido ${o.number}` });
   await card.getByRole('button', { name: 'Confirmar →' }).click();
   // Si supera el tope de cuenta corriente, el admin lo autoriza desde la misma tarjeta.
-  const authorize = card.getByRole('button', { name: 'Confirmar igual a cuenta corriente' });
+  const authorize = card.getByRole('button', { name: 'Autorizar en cuenta corriente' });
   if (await authorize.isVisible({ timeout: 1_500 }).catch(() => false)) await authorize.click();
   await expect.poll(async () => (await apiCall<O>(page, 'GET', `/orders/${o.id}`)).body.status, { timeout: 10_000 }).toBe('preparando');
   // 3. Tanda y entrega (por la API: lo prueba la Etapa 4 por pantalla).

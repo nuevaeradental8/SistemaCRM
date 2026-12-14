@@ -217,7 +217,7 @@ function OrderCard({ o, onEdit, onRepeat }: { o: Order; onEdit: () => void; onRe
           <div className="row" style={{ gap: 4, marginTop: 6 }}>
             {ask.kind === 'credit' && can('credit.override') && (
               <button className="btn sm pri" disabled={busy} onClick={() => void confirm({ override: true })} data-write>
-                Confirmar igual a cuenta corriente
+                Autorizar en cuenta corriente
               </button>
             )}
             {ask.kind === 'credit' && can('orders.edit') && (
