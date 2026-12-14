@@ -352,16 +352,24 @@ export class WhatsappService implements OnModuleInit {
     if (!c?.phone) return { queued: false as const, reason: 'El cliente no tiene teléfono cargado.' };
     const conv = await this.conversationFor(normPhone(c.phone));
     if (!conv.customerId) await this.convs.updateOne({ _id: conv._id }, { $set: { customerId: c._id } });
+    return this.notifyConversation(conv._id, notice, extra);
+  }
+
+  /** Aviso (con PDF opcional) en una conversación: texto dentro de la ventana de 24 h; fuera, la plantilla aprobada. */
+  async notifyConversation(conversationId: Types.ObjectId, notice: Notice, extra: { pdf?: { filename: string; data: Buffer }; ref?: MessageDoc['ref']; userId?: string | null; author?: 'sistema' | 'bot' } = {}) {
+    const conv = await this.convs.findById(conversationId).lean();
+    if (!conv || conv.anonymizedAt) return { queued: false as const, reason: 'La conversación ya no existe.' };
     let media: MediaDoc | null = null;
     if (extra.pdf) media = { kind: 'document', fileId: await this.files.save(extra.pdf.data, { purpose: 'whatsapp', allowed: ['pdf'], maxBytes: MAX_MEDIA }), mime: 'application/pdf', filename: extra.pdf.filename, providerMediaId: null };
+    const author = extra.author ?? 'sistema';
     if (inServiceWindow(conv.lastCustomerMessageAt)) {
-      const m = await this.queue(conv._id, { author: 'sistema', body: notice.text, kind: notice.template, media, ref: extra.ref, userId: extra.userId });
-      return { queued: true as const, messageId: String(m._id), to: c.phone };
+      const m = await this.queue(conv._id, { author, body: notice.text, kind: notice.template, media, ref: extra.ref, userId: extra.userId });
+      return { queued: true as const, messageId: String(m._id), to: conv.phone };
     }
     const t = ((await this.settings.get()).whatsapp.templates as Record<string, { name: string; language: string } | null>)[notice.template];
     if (!t) return { queued: false as const, reason: `Pasaron más de 24 h desde el último mensaje del cliente y no hay plantilla para "${TEMPLATE_KINDS.find(([k]) => k === notice.template)![1]}".` };
-    const m = await this.queue(conv._id, { author: 'sistema', body: notice.text, kind: notice.template, templateName: `${t.name}:${t.language}`, params: notice.params, media, ref: extra.ref, userId: extra.userId });
-    return { queued: true as const, messageId: String(m._id), to: c.phone };
+    const m = await this.queue(conv._id, { author, body: notice.text, kind: notice.template, templateName: `${t.name}:${t.language}`, params: notice.params, media, ref: extra.ref, userId: extra.userId });
+    return { queued: true as const, messageId: String(m._id), to: conv.phone };
   }
 
   /** Envío de un documento desde Remitos, Facturas o Presupuestos; tira error si no se puede. */

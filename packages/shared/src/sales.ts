@@ -173,7 +173,14 @@ export const quoteSendSchema = z
   })
   .strict();
 export const quoteRefreshSchema = z.object({ validityDays: z.number().int().min(1).max(365).optional(), version: z.number().int().min(0) }).strict();
-export const quoteConvertSchema = orderUpdateSchema.extend({ quoteVersion: z.number().int().min(0) }).omit({ version: true }).strict();
+export const quoteConvertSchema = orderUpdateSchema
+  .extend({
+    quoteVersion: z.number().int().min(0),
+    /** Presupuesto pedido por WhatsApp desde un número sin cliente: a qué cliente va el pedido. */
+    customerId: objectIdSchema.optional(),
+  })
+  .omit({ version: true })
+  .strict();
 export const quoteFilterSchema = z
   .object({
     status: z.enum(['abiertos', 'aceptado', 'convertido', 'vencido']).optional(),

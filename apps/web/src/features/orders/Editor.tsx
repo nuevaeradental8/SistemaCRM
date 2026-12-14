@@ -96,9 +96,9 @@ export function OrderEditor({ draft, onClose, onSaved }: { draft: Draft; onClose
     toast('Precios de lista aplicados');
   };
   const startFromQuote = (q: Quote | undefined) => {
-    setFromQuote(q ? { id: q.id, number: q.number, version: q.version } : undefined);
+    setFromQuote(q ? { id: q.id, number: q.number, version: q.version, prospect: q.contact && !q.customerId ? q.customer?.name : undefined } : undefined);
     if (!q) return;
-    setCustomerId(q.customerId);
+    setCustomerId(q.customerId ?? '');
     setLines(q.items.map((i) => toLine(i, true)));
     setDiscountPct(q.discountPct);
   };
@@ -111,7 +111,7 @@ export function OrderEditor({ draft, onClose, onSaved }: { draft: Draft; onClose
     const payment = { method: effectiveMethod, ...(effectiveMethod === 'circulo' && { installments }) };
     try {
       let saved: Order | Quote;
-      if (isOrder && fromQuote) saved = await api<Order>(`/quotes/${fromQuote.id}/convert`, { method: 'POST', body: { items, discountPct, payment, deliveryNote, quoteVersion: fromQuote.version } });
+      if (isOrder && fromQuote) saved = await api<Order>(`/quotes/${fromQuote.id}/convert`, { method: 'POST', body: { items, discountPct, payment, deliveryNote, quoteVersion: fromQuote.version, ...(fromQuote.prospect && { customerId }) } });
       else if (isOrder && editing) saved = await api<Order>(`/orders/${draft.editId}`, { method: 'PATCH', body: { items, discountPct, payment, deliveryNote, version: draft.version } });
       else if (isOrder) saved = await api<Order>('/orders', { method: 'POST', body: { customerId, items, discountPct, payment, deliveryNote, ...(draft.repeatOf && { repeatOfOrderId: draft.repeatOf.id }) } });
       else if (editing) saved = await api<Quote>(`/quotes/${draft.editId}`, { method: 'PATCH', body: { items, discountPct, notes, version: draft.version, ...(validityDays && { validityDays }) } });
@@ -145,7 +145,7 @@ export function OrderEditor({ draft, onClose, onSaved }: { draft: Draft; onClose
           <button className="btn" type="button" onClick={onClose}>
             Cancelar
           </button>
-          <button className="btn pri" form="editor" disabled={busy || !customerId || lines.length === 0 || needsAdmin} data-write>
+          <button className="btn pri" form="editor" disabled={busy || (!customerId && !editing) || lines.length === 0 || needsAdmin} data-write>
             {saveLabel}
           </button>
         </>
@@ -156,8 +156,8 @@ export function OrderEditor({ draft, onClose, onSaved }: { draft: Draft; onClose
         {isOrder && !editing && !draft.repeatOf && <QuotePick value={fromQuote?.id ?? ''} onPick={startFromQuote} />}
         <div className="formgrid">
           <Field label="Cliente">
-            <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} disabled={editing || !!fromQuote} required>
-              <option value="">Elegí un cliente</option>
+            <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} disabled={editing || (!!fromQuote && !fromQuote.prospect)} required={!editing}>
+              <option value="">{draft.prospect ? `${draft.prospect} (WhatsApp, sin cliente)` : 'Elegí un cliente'}</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}

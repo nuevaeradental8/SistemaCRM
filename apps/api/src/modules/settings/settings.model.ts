@@ -89,6 +89,7 @@ export const DEFAULT_SETTINGS = {
       consultar_pedido: true,
       proximas_tandas: true,
       crear_pedido: true,
+      crear_presupuesto: true,
       registrar_comprobante_transferencia: true,
       avisar_cuando_ingrese: true,
       derivar_a_humano: true,

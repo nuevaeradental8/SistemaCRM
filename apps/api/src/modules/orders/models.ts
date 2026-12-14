@@ -166,6 +166,8 @@ export interface QuoteDoc {
   orderId: Types.ObjectId | null;
   sends: { channel: string; at: Date; userId: Types.ObjectId | null; status: string; providerId: string | null }[];
   notes: string;
+  /** Pedido por WhatsApp desde un número sin cliente: el presupuesto va a consumidor final con este contacto. */
+  contact: { name: string; phone: string; conversationId: Types.ObjectId | null } | null;
   /** Emisor congelado al crear (7.11, no retroactivo). Los anteriores a la Etapa 5 no lo tienen: se usa la configuración actual. */
   issuer: unknown;
   events: EventDoc[];
@@ -192,6 +194,7 @@ export const quoteSchema = new Schema<QuoteDoc>(
       default: [],
     },
     notes: { type: String, default: '' },
+    contact: { type: Schema.Types.Mixed, default: null },
     issuer: { type: Schema.Types.Mixed, default: null },
     events: { type: [eventSchema], default: [] },
     version: { type: Number, default: 0 },

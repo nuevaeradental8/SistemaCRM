@@ -80,7 +80,9 @@ export interface Run {
 export interface Quote {
   id: string;
   number: string;
-  customerId: string;
+  /** null: pedido por WhatsApp desde un número sin cliente (ver `contact`). */
+  customerId: string | null;
+  contact: { name: string; phone: string; conversationId: string | null } | null;
   customer: { name: string; code: string; cuit: string; ivaCondition: string; circulo: { member: boolean; license: string } } | null;
   status: 'borrador' | 'enviado' | 'aceptado' | 'rechazado' | 'vencido' | 'convertido';
   issuedAt: string;
@@ -112,7 +114,10 @@ export interface Draft {
   editId?: string;
   editNumber?: string;
   version?: number;
-  fromQuote?: { id: string; number: string; version: number };
+  /** `prospect`: el presupuesto se pidió por WhatsApp sin cliente; al convertirlo se elige el cliente. */
+  fromQuote?: { id: string; number: string; version: number; prospect?: string };
+  /** Editar un presupuesto de un número sin cliente: el nombre del contacto. */
+  prospect?: string;
   repeatOf?: { id: string; number: string };
   customerId?: string;
   items?: Pick<Line, 'productId' | 'variantId' | 'sku' | 'name' | 'variantName' | 'qty' | 'unitPriceCents' | 'listPriceCentsAtEntry' | 'discountPct' | 'vatRate'>[];

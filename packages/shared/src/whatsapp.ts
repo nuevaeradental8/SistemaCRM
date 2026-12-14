@@ -63,6 +63,7 @@ export const AGENT_TOOLS = [
   ['consultar_pedido', 'Consultar el estado de un pedido'],
   ['proximas_tandas', 'Consultar las próximas tandas'],
   ['crear_pedido', 'Crear pedidos (quedan en "nuevo")'],
+  ['crear_presupuesto', 'Armar y mandar presupuestos (también a números sin cliente)'],
   ['registrar_comprobante_transferencia', 'Registrar comprobantes de transferencia'],
   ['avisar_cuando_ingrese', 'Anotar avisos de reposición'],
   ['derivar_a_humano', 'Derivar a una persona'],
@@ -76,7 +77,7 @@ export const agentSettingsSchema = z
     enabled: z.boolean(),
     hours: z.object(Object.fromEntries(WEEKDAYS.map(([d]) => [d, span])) as Record<Day, typeof span>).strict(),
     outOfHoursMessage: text(500).min(1),
-    toolsEnabled: z.object(Object.fromEntries(AGENT_TOOLS.map(([t]) => [t, z.boolean()])) as Record<AgentTool, z.ZodBoolean>).strict(),
+    toolsEnabled: z.object(Object.fromEntries(AGENT_TOOLS.map(([t]) => [t, z.boolean().default(true)])) as Record<AgentTool, z.ZodDefault<z.ZodBoolean>>).strict(),
     handoffKeywords: z.array(text(60).min(2)).max(30),
   })
   .strict();

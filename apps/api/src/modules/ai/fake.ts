@@ -63,6 +63,14 @@ export class FakeLlm implements LlmProvider {
         if (!p || !v) return reply('No encontré ese producto con esa variante. ¿Me decís el nombre como figura en la lista?');
         return call('crear_pedido', { items: [{ sku: p.sku, variante: v.nombre, cantidad: o.qty }], medio_pago: o.method, cuotas: null, nota: null });
       }
+      if (r.name === 'buscar_productos' && quoteRequest(text)) {
+        const o = quoteRequest(text)!;
+        const products = (out.productos as { sku: string; variantes: { nombre: string }[] }[]) ?? [];
+        const p = products[0];
+        const v = p?.variantes.find((x) => x.nombre.toLowerCase() === o.variant.toLowerCase());
+        if (!p || !v) return reply('No encontré ese producto con esa variante. ¿Me decís el nombre como figura en la lista?');
+        return call('crear_presupuesto', { items: [{ sku: p.sku, variante: v.nombre, cantidad: o.qty }], nota: null });
+      }
       if (r.name === 'buscar_productos') {
         const products = (out.productos as { nombre: string; precio_con_iva: string; variantes: { nombre: string; stock: number }[] }[]) ?? [];
         if (!products.length) return reply('No encontré ese producto. ¿Me lo describís de otra forma?');
@@ -74,8 +82,10 @@ export class FakeLlm implements LlmProvider {
 
     if (/hablar con|persona|humano|reclamo/.test(text)) return call('derivar_a_humano', { motivo: 'El cliente pidió hablar con una persona' });
     if (/comprobante|transferencia|\[imagen\]/.test(text) && /\[imagen\]/.test(text)) return call('registrar_comprobante_transferencia', { numero_pedido: null });
+    if (quoteRequest(text)) return call('buscar_productos', { texto: quoteRequest(text)!.product });
     if (order(text)) return call('buscar_productos', { texto: order(text)!.product });
     if (/saldo|debo|cuenta/.test(text)) return call('consultar_cliente', {});
+    if (/presupuesto/.test(text)) return reply('¡Dale! Decime qué productos, el talle o la variante y cuántos, y te armo el presupuesto.');
     if (/pedido|cuándo llega|cuando llega/.test(text)) return call('consultar_pedido', { numero: null });
     if (/tanda|reparto|entregan/.test(text)) return call('proximas_tandas', {});
     if (/precio|stock|tienen|cuánto|cuanto/.test(text)) return call('buscar_productos', { texto: text.replace(/precio|stock|tienen|cuánto|cuanto|sale|de|\?/g, ' ').trim() });
@@ -90,4 +100,12 @@ function order(text: string) {
   if (!m) return null;
   const method = m[4]!.toLowerCase() === 'cuenta corriente' ? 'cuenta_corriente' : m[4]!.toLowerCase() === 'transferencia' ? 'transferencia' : 'contra_reembolso';
   return { qty: Number(m[1]), product: m[2]!.trim(), variant: m[3]!.toUpperCase(), method };
+}
+
+/** "presupuesto de 3 cajas de guantes M" → cantidad, producto y variante. */
+function quoteRequest(text: string) {
+  if (!/presupuesto|cotizaci/.test(text)) return null;
+  // eslint-disable-next-line security/detect-unsafe-regex -- solo el proveedor simulado de los tests, sobre 300 caracteres como máximo
+  const m = /(\d+)\s+(?:cajas?|unidades?|bolsas?|jeringas?|kits?)?\s*(?:de\s+)?([a-záéíóúñ ]+?)\s+(?:talle\s+)?([a-z0-9.]{1,6})\s*(?:[.,!?]|$)/i.exec(text.slice(0, 300));
+  return m ? { qty: Number(m[1]), product: m[2]!.trim(), variant: m[3]!.toUpperCase() } : null;
 }

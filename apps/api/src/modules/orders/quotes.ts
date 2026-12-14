@@ -9,6 +9,7 @@ import {
   quoteSendSchema,
   quoteUpdateSchema,
   repriceLines,
+  type LineInput,
   staleQuote,
   totalsOf,
 } from '@ned/shared';
@@ -122,7 +123,7 @@ export class QuotesService implements OnModuleInit {
   }
 
   private async views(rows: QuoteDoc[]) {
-    const cs = await this.customers.find({ _id: op({ $in: rows.map((r) => r.customerId) }) }, { name: 1, code: 1, cuit: 1, ivaCondition: 1, circulo: 1 }).lean<CustomerDoc[]>();
+    const cs = await this.customers.find({ _id: op({ $in: rows.map((r) => r.customerId) }) }, { name: 1, code: 1, cuit: 1, ivaCondition: 1, circulo: 1, system: 1 }).lean<CustomerDoc[]>();
     const c = new Map(cs.map((x) => [String(x._id), x]));
     const prices = await this.prices(rows.flatMap((r) => r.items));
     const orderIds = rows.map((r) => r.orderId).filter(Boolean);
@@ -130,11 +131,18 @@ export class QuotesService implements OnModuleInit {
     const onum = new Map(orders.map((o) => [String(o._id), o.number]));
     return rows.map((q) => {
       const cu = c.get(String(q.customerId));
+      // Pedido por WhatsApp desde un número sin cliente: se muestra el contacto (decisión 194).
+      const prospect = q.contact && cu?.system ? q.contact : null;
       return {
         id: String(q._id),
         number: q.number,
-        customerId: String(q.customerId),
-        customer: cu ? { name: cu.name, code: cu.code, cuit: cu.cuit, ivaCondition: cu.ivaCondition, circulo: cu.circulo } : null,
+        customerId: prospect ? null : String(q.customerId),
+        customer: prospect
+          ? { name: prospect.name || `+${prospect.phone}`, code: 'WhatsApp', cuit: '', ivaCondition: 'Sin cliente registrado', circulo: { member: false, license: '' } }
+          : cu
+            ? { name: cu.name, code: cu.code, cuit: cu.cuit, ivaCondition: cu.ivaCondition, circulo: cu.circulo }
+            : null,
+        contact: q.contact ? { name: q.contact.name, phone: q.contact.phone, conversationId: q.contact.conversationId ? String(q.contact.conversationId) : null } : null,
         status: q.status,
         issuedAt: q.issuedAt,
         validUntil: q.validUntil,
@@ -192,7 +200,7 @@ export class QuotesService implements OnModuleInit {
 
   private async insert(
     session: ClientSession,
-    d: { customerId: Types.ObjectId; items: LineItemDoc[]; totals: QuoteDoc['totals']; discountPct: number; notes: string; validityDays?: number },
+    d: { customerId: Types.ObjectId; items: LineItemDoc[]; totals: QuoteDoc['totals']; discountPct: number; notes: string; validityDays?: number; contact?: QuoteDoc['contact'] },
     who: Who,
     type: string,
     customerName: string,
@@ -213,6 +221,7 @@ export class QuotesService implements OnModuleInit {
           totals: d.totals,
           priceListDate: now,
           notes: d.notes,
+          contact: d.contact ?? null,
           issuer: issuerSnapshot(await this.settings.get(), 'presupuesto'),
           events: [{ at: now, userId: new Types.ObjectId(who.userId), type, data }],
           createdBy: who.userId,
@@ -285,6 +294,41 @@ export class QuotesService implements OnModuleInit {
     return this.get(id);
   }
 
+  /**
+   * Presupuesto pedido por WhatsApp (herramienta crear_presupuesto): para el cliente de la conversación o, si el número
+   * no tiene cliente, a consumidor final con el contacto. Se manda en PDF por la misma conversación y queda "enviado".
+   * Con `dryRun` (chat de prueba) solo calcula.
+   */
+  async createFromWhatsapp(input: { customerId: string | null; contact: { name: string; phone: string; conversationId: Types.ObjectId | null }; lines: LineInput[]; notes: string }, who: Who, dryRun = false) {
+    const s = await this.settings.get();
+    if (dryRun) {
+      const { totals } = await buildLines(this.conn, null, input.lines, { discountPct: 0, settings: s, who });
+      return { dryRun: true as const, totals, validUntil: await this.validUntil() };
+    }
+    const id = await withTransaction(this.conn, async (session) => {
+      const c = input.customerId ? await this.customerFor(input.customerId, session) : await this.customers.findOne({ system: true }).session(session).lean<CustomerDoc>();
+      if (!c) throw notFound('No existe el cliente');
+      const { items, totals } = await buildLines(this.conn, session, input.lines, { discountPct: 0, settings: s, who });
+      return this.insert(session, { customerId: c._id, items, totals, discountPct: 0, notes: input.notes, contact: c.system ? input.contact : null }, who, 'created', c.system ? input.contact.name : c.name, { source: 'whatsapp' });
+    });
+    const q = await this.find(id);
+    let queued: { messageId: string } | null = null;
+    if (input.contact.conversationId) {
+      const name = input.customerId ? ((await this.customers.findById(input.customerId, { name: 1 }).lean<CustomerDoc>())?.name ?? '') : input.contact.name;
+      const r = await this.wa.notifyConversation(input.contact.conversationId, { text: `Te mandamos el presupuesto ${q.number}, válido hasta el ${dateAR(q.validUntil)}.`, template: 'quoteSent', params: [name, q.number, dateAR(q.validUntil)] }, { pdf: await this.pdf(id, q), ref: { collection: 'quotes', id: q._id }, author: 'bot' });
+      if (r.queued) queued = { messageId: r.messageId };
+    }
+    if (queued) {
+      await withTransaction(this.conn, async (session) => {
+        const cur = await this.find(id, session);
+        await this.quotes.updateOne({ _id: cur._id }, { $push: { sends: { channel: 'whatsapp', at: new Date(), userId: new Types.ObjectId(who.userId), status: 'en_cola', providerId: queued!.messageId } } }, { session });
+        await this.save(session, cur, { status: 'enviado' }, who, 'sent', { channel: 'whatsapp' });
+      });
+      await this.webhooks.emit('quote.sent', { id, number: q.number, customerId: input.customerId, channel: 'whatsapp', totalCents: q.totals.totalCents });
+    }
+    return { dryRun: false as const, quote: await this.get(id), sent: !!queued };
+  }
+
   /** PDF con el emisor congelado al crearlo (los anteriores a la Etapa 5 usan la configuración actual). */
   async pdf(id: string, loaded?: QuoteDoc) {
     const q = loaded ?? (await this.find(id));
@@ -293,7 +337,9 @@ export class QuotesService implements OnModuleInit {
     const issuer = (q.issuer as IssuerSnapshot | null) ?? issuerSnapshot(await this.settings.get(), 'presupuesto');
     const f = issuer.logoFileId ? await this.files.readById(issuer.logoFileId) : null;
     const logo = f && (f.kind === 'png' || f.kind === 'jpeg') ? f.data : null;
-    return { filename: `Presupuesto-${q.number}.pdf`, data: await renderDoc(quoteDocData(q, partySnapshot(c), issuer), logo) };
+    const party = partySnapshot(c);
+    if (q.contact && c.system) Object.assign(party, { name: q.contact.name || `+${q.contact.phone}`, phone: `+${q.contact.phone}`, ivaCondition: '', cuit: '' });
+    return { filename: `Presupuesto-${q.number}.pdf`, data: await renderDoc(quoteDocData(q, party, issuer), logo) };
   }
 
   async setStatus(id: string, version: number, to: 'aceptado' | 'rechazado', who: Who) {
@@ -327,8 +373,11 @@ export class QuotesService implements OnModuleInit {
   async duplicate(id: string, who: Who) {
     const newId = await withTransaction(this.conn, async (session) => {
       const q = await this.find(id, session);
-      const c = await this.customerFor(String(q.customerId), session);
       const items = repriceLines(q.items, await this.prices(q.items));
+      if (q.contact && (await this.customers.exists({ _id: q.customerId, system: true }).session(session))) {
+        return this.insert(session, { customerId: q.customerId, items, totals: totalsOf(items, q.discountPct), discountPct: q.discountPct, notes: q.notes, contact: q.contact }, who, 'duplicated', q.contact.name, { from: q.number });
+      }
+      const c = await this.customerFor(String(q.customerId), session);
       return this.insert(session, { customerId: c._id, items, totals: totalsOf(items, q.discountPct), discountPct: q.discountPct, notes: q.notes }, who, 'duplicated', c.name, { from: q.number });
     });
     return this.get(newId);
@@ -341,9 +390,13 @@ export class QuotesService implements OnModuleInit {
   async convert(id: string, input: z.infer<typeof quoteConvertSchema>, who: Who) {
     const orderId = await withTransaction(this.conn, async (session) => {
       const q = await this.forAction(session, id, input.quoteVersion, ['borrador', 'enviado', 'aceptado'], 'Solo se convierten presupuestos abiertos o aceptados. Si venció, actualizá los precios primero.');
-      const { quoteVersion: _, ...order } = input;
-      const o = await this.orders.createInTx(session, { ...order, customerId: String(q.customerId) }, who, { previous: q.items, previousDiscountPct: q.discountPct, quoteId: q._id });
-      await this.save(session, q, { status: 'convertido', orderId: o._id }, who, 'converted', { orderId: o._id, number: o.number });
+      const { quoteVersion: _, customerId: chosen, ...order } = input;
+      // Presupuesto pedido por WhatsApp sin cliente: el pedido va al cliente que se elige al convertirlo.
+      const prospect = !!q.contact && !!(await this.customers.exists({ _id: q.customerId, system: true }).session(session));
+      if (prospect && !chosen) throw new AppError('VALIDATION_ERROR', 400, 'Este presupuesto se pidió por WhatsApp sin cliente: elegí a qué cliente va el pedido.');
+      const customerId = prospect ? chosen! : String(q.customerId);
+      const o = await this.orders.createInTx(session, { ...order, customerId }, who, { previous: q.items, previousDiscountPct: q.discountPct, quoteId: q._id });
+      await this.save(session, q, { status: 'convertido', orderId: o._id, ...(prospect && { customerId: new Types.ObjectId(customerId) }) }, who, 'converted', { orderId: o._id, number: o.number });
       return String(o._id);
     });
     return this.orders.get(orderId);
