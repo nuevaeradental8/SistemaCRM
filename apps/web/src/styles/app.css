@@ -340,6 +340,8 @@ td.c, th.c { text-align: center; }
   table.rt thead { display: none; }
   table.rt tr { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; background: var(--surface); }
   table.rt td { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 0; padding: 5px 0; text-align: right; min-width: 0; white-space: normal; }
+  /* Gana a `td.mono { nowrap }`: un comprobante largo ("Nota de débito Factura B 0004-00000001") se corta en vez de desbordar. */
+  table.rt td.mono { white-space: normal; overflow-wrap: anywhere; }
   table.rt td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; flex: none; max-width: 45%; }
   table.rt td.full { display: block; text-align: left; }
   table.rt td.full::before { content: none; }

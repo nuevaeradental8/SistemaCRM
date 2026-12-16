@@ -92,7 +92,7 @@ export class PosService {
       .findOneAndUpdate(
         { userId: new Types.ObjectId(who.userId), paused: false },
         { $set: { ...input, customerId: input.customerId ? new Types.ObjectId(input.customerId) : null } },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       )
       .lean<PosDraftDoc>();
     return { id: String(d!._id), updatedAt: d!.updatedAt };

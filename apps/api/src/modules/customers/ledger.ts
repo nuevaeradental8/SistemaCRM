@@ -55,7 +55,7 @@ export async function postLedger(conn: Connection, session: ClientSession, p: Le
       ...(check && { $expr: op({ $lte: [{ $add: ['$balanceCents', delta] }, '$creditLimitCents'] }) }),
     },
     { $inc: { balanceCents: delta } },
-    { new: true, session, projection: { balanceCents: 1, creditLimitCents: 1 } },
+    { returnDocument: 'after', session, projection: { balanceCents: 1, creditLimitCents: 1 } },
   ).lean<Pick<CustomerDoc, 'balanceCents' | 'creditLimitCents'>>();
 
   if (!updated) {

@@ -11,7 +11,7 @@ const model = (conn: Connection): CounterModel =>
 /** Siguiente número. Tiene que llamarse dentro de la transacción del comprobante. */
 export async function nextNumber(conn: Connection, key: string, session: ClientSession): Promise<number> {
   const doc = await model(conn)
-    .findOneAndUpdate({ _id: key }, { $inc: { seq: 1 } }, { upsert: true, new: true, session })
+    .findOneAndUpdate({ _id: key }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after', session })
     .lean<{ seq: number }>();
   return doc!.seq;
 }

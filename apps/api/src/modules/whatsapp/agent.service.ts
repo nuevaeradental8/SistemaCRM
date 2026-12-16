@@ -168,7 +168,7 @@ export class AgentService implements OnModuleInit {
     if (this.bot) return this.bot;
     const u = await this.conn
       .model('User')
-      .findOneAndUpdate({ email: 'agente-whatsapp@sistema.invalid' }, { $setOnInsert: { name: 'Agente de WhatsApp', role: 'bot', permissions: [], active: true } }, { upsert: true, new: true })
+      .findOneAndUpdate({ email: 'agente-whatsapp@sistema.invalid' }, { $setOnInsert: { name: 'Agente de WhatsApp', role: 'bot', permissions: [], active: true } }, { upsert: true, returnDocument: 'after' })
       .lean<{ _id: Types.ObjectId }>();
     this.bot = { userId: String(u!._id), name: 'Agente de WhatsApp', role: 'bot', permissions: [] };
     return this.bot;
@@ -188,7 +188,7 @@ export class AgentService implements OnModuleInit {
     const conv = await this.convs.findOneAndUpdate(
       { _id: conversationId, $or: [{ processingUntil: null }, { processingUntil: op({ $lt: now }) }] },
       { $set: { processingUntil: new Date(now.getTime() + LOCK_MS) } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!conv) {
       // Otro turno en curso: se reintenta en un momento (los mensajes quedan pendientes).

@@ -117,7 +117,7 @@ test('el archivo del Círculo lista las cuotas del período', async ({ page }) =
   await circ.getByRole('button', { name: 'Descargar archivo' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe(`circulo-${period}.txt`);
-  const text = await (await import('node:fs/promises')).readFile((await file.path())!, 'utf8');
+  const text = await (await import('node:stream/consumers')).text(await file.createReadStream());
   expect(text.split('\r\n').some((l) => l.startsWith(license.replace('MP ', '').padStart(5, '0')) && l.includes('FAC  B') && l.length === 59)).toBe(true);
   await expectNoHorizontalScroll(page);
 });

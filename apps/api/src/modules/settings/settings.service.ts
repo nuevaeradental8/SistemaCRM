@@ -92,7 +92,7 @@ export class SettingsService implements OnModuleInit {
             $inc: { version: 1 },
             $pull: { toConfirm: { $regex: `^${section}\\.` } },
           },
-          { new: true, session },
+          { returnDocument: 'after', session },
         )
         .lean<SettingsData>()
         .orFail();

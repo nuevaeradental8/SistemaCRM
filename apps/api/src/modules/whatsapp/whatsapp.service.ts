@@ -255,7 +255,7 @@ export class WhatsappService implements OnModuleInit {
     const m = await this.msgs.findOneAndUpdate(
       { providerMessageId: st.id, direction: 'out' },
       { $set: { status, ...(status === 'error' && { error: st.errors?.[0]?.message ?? st.errors?.[0]?.title ?? 'Meta no pudo entregarlo' }) } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (m?.ref) await this.refStatus(m);
   }
