@@ -25,6 +25,7 @@ const TOOL_LABEL: Record<string, string> = {
   consultar_pedido: 'consultó un pedido',
   proximas_tandas: 'consultó las tandas',
   crear_pedido: 'cargó un pedido',
+  crear_presupuesto: 'mandó un presupuesto',
   registrar_comprobante_transferencia: 'registró un comprobante',
   avisar_cuando_ingrese: 'anotó un aviso de reposición',
   derivar_a_humano: 'derivó a una persona',

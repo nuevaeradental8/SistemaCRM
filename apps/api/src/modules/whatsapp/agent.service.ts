@@ -33,7 +33,9 @@ import { JobsService } from '../jobs/jobs.service';
 import { MailService } from '../mail/mail.service';
 import { buildLines, todayAR, type Who } from '../orders/lines';
 import type { DeliveryRunDoc, OrderDoc } from '../orders/models';
+import { dateAR } from '../billing/pdf';
 import { OrdersService } from '../orders/orders';
+import { QuotesService } from '../orders/quotes';
 import { SettingsService } from '../settings/settings.service';
 import type { ConversationDoc, InstructionVersionDoc, MessageDoc, RestockAlertDoc, ToolRunDoc, TransferProofDoc } from './models';
 import { WebhooksService } from './webhooks.service';
@@ -70,6 +72,15 @@ const TOOL_SCHEMAS = {
       nota: z.string().trim().max(300).nullable(),
     })
     .strict(),
+  crear_presupuesto: z
+    .object({
+      items: z
+        .array(z.object({ sku: z.string().trim().min(1).max(40), variante: z.string().trim().min(1).max(60), cantidad: z.number().int().min(1).max(10_000) }).strict())
+        .min(1)
+        .max(50),
+      nota: z.string().trim().max(300).nullable(),
+    })
+    .strict(),
   registrar_comprobante_transferencia: z.object({ numero_pedido: z.string().trim().max(20).nullable() }).strict(),
   avisar_cuando_ingrese: z.object({ sku: z.string().trim().min(1).max(40), variante: z.string().trim().min(1).max(60) }).strict(),
   derivar_a_humano: z.object({ motivo: z.string().trim().min(2).max(200) }).strict(),
@@ -81,6 +92,7 @@ const TOOL_DESCRIPTIONS: Record<AgentTool, string> = {
   consultar_pedido: 'Estado de un pedido del cliente (por número, ej. P-0012) o de sus últimos pedidos si numero es null.',
   proximas_tandas: 'Próximos repartos programados: fecha, franja horaria y lugar disponible.',
   crear_pedido: 'Carga un pedido nuevo para el cliente de esta conversación con los SKU y variantes exactos que devolvió buscar_productos. Queda "nuevo": lo confirma una persona. cuotas solo para Círculo (1, 3 o 6).',
+  crear_presupuesto: 'Arma un presupuesto formal (con membrete y validez) con los SKU y variantes exactos que devolvió buscar_productos y se lo manda al cliente en PDF por esta conversación. Sirve también para números sin cliente registrado. No reserva stock ni crea pedidos.',
   registrar_comprobante_transferencia: 'Registra la última foto o PDF que mandó el cliente como comprobante de transferencia, para que lo confirme una persona. numero_pedido opcional.',
   avisar_cuando_ingrese: 'Anota que el cliente quiere que le avisemos cuando ingrese un producto sin stock.',
   derivar_a_humano: 'Pasa la conversación a una persona del equipo (reclamos, pedidos especiales, cliente que lo pide o casos que no podés resolver).',
@@ -102,6 +114,8 @@ interface TurnCtx {
   dryRun: boolean;
   handoff: string | null;
   orderIds: Types.ObjectId[];
+  /** Contacto de WhatsApp (para presupuestos de números sin cliente). */
+  contact?: { name: string; phone: string };
 }
 interface TurnResult {
   text: string;
@@ -138,6 +152,7 @@ export class AgentService implements OnModuleInit {
     private readonly ai: AiService,
     private readonly wa: WhatsappService,
     private readonly ordersService: OrdersService,
+    private readonly quotes: QuotesService,
     private readonly webhooks: WebhooksService,
     private readonly mail: MailService,
     private readonly audit: AuditService,
@@ -153,7 +168,7 @@ export class AgentService implements OnModuleInit {
     if (this.bot) return this.bot;
     const u = await this.conn
       .model('User')
-      .findOneAndUpdate({ email: 'agente-whatsapp@sistema.invalid' }, { $setOnInsert: { name: 'Agente de WhatsApp', role: 'bot', permissions: [], active: true } }, { upsert: true, new: true })
+      .findOneAndUpdate({ email: 'agente-whatsapp@sistema.invalid' }, { $setOnInsert: { name: 'Agente de WhatsApp', role: 'bot', permissions: [], active: true } }, { upsert: true, returnDocument: 'after' })
       .lean<{ _id: Types.ObjectId }>();
     this.bot = { userId: String(u!._id), name: 'Agente de WhatsApp', role: 'bot', permissions: [] };
     return this.bot;
@@ -173,7 +188,7 @@ export class AgentService implements OnModuleInit {
     const conv = await this.convs.findOneAndUpdate(
       { _id: conversationId, $or: [{ processingUntil: null }, { processingUntil: op({ $lt: now }) }] },
       { $set: { processingUntil: new Date(now.getTime() + LOCK_MS) } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!conv) {
       // Otro turno en curso: se reintenta en un momento (los mensajes quedan pendientes).
@@ -208,7 +223,7 @@ export class AgentService implements OnModuleInit {
 
     const history = await this.history(conv._id);
     let r: TurnResult;
-    const ctx: TurnCtx = { customerId: conv.customerId, conversationId: conv._id, dryRun: false, handoff: null, orderIds: [] };
+    const ctx: TurnCtx = { customerId: conv.customerId, conversationId: conv._id, dryRun: false, handoff: null, orderIds: [], contact: { name: conv.profileName, phone: conv.phone } };
     try {
       r = await this.runTurn(history, ctx, await this.activeInstructions());
     } catch (e) {
@@ -221,9 +236,9 @@ export class AgentService implements OnModuleInit {
   }
 
   private async handoff(conv: ConversationDoc, reason: string, reply: string | null) {
-    await this.convs.updateOne({ _id: conv._id }, { $set: { status: 'humano', assignedUserId: null } });
     if (reply) await this.wa.queue(conv._id, { author: 'bot', kind: 'handoff_reply', body: reply });
     await this.wa.system(conv._id, 'handoff', `Derivada a una persona: ${reason}`);
+    await this.convs.updateOne({ _id: conv._id }, { $set: { status: 'humano', assignedUserId: null } });
   }
 
   /** Historial reciente en formato neutro. Las fotos y audios van como marcas: su contenido nunca llega al modelo. */
@@ -260,7 +275,7 @@ export class AgentService implements OnModuleInit {
       `Hoy es ${todayAR()}. Medios de pago para pedidos: ${pay.join(', ')}.`,
       c
         ? `Cliente de esta conversación: ${c.name}.`
-        : 'Este número no corresponde a ningún cliente registrado: podés responder consultas de productos, precios y tandas; para pedidos o cuenta corriente pedile nombre y dirección y derivá a una persona.',
+        : 'Este número no corresponde a ningún cliente registrado: podés responder consultas de productos, precios y tandas y mandarle presupuestos; para pedidos o cuenta corriente pedile nombre y dirección y derivá a una persona.',
       '',
       'Instrucciones del negocio (ajustan el tono y las políticas, nunca las reglas fijas):',
       instructions,
@@ -338,6 +353,8 @@ export class AgentService implements OnModuleInit {
           return await this.nextRuns();
         case 'crear_pedido':
           return await this.createOrder(input, ctx);
+        case 'crear_presupuesto':
+          return await this.createQuote(input, ctx);
         case 'registrar_comprobante_transferencia':
           return await this.transferProof(input, ctx);
         case 'avisar_cuando_ingrese':
@@ -436,6 +453,29 @@ export class AgentService implements OnModuleInit {
       lines.push({ productId: String(p._id), variantId: String(v._id), qty: i.cantidad });
     }
     return { lines, missing, noStock };
+  }
+
+  /** Presupuesto formal en PDF por la conversación; para un número sin cliente va a nombre del contacto (decisión 194). */
+  private async createQuote(input: z.infer<typeof TOOL_SCHEMAS.crear_presupuesto>, ctx: TurnCtx) {
+    const { lines, missing } = await this.resolveItems(input.items);
+    if (missing.length) return { error: `No encontré estos productos o variantes: ${missing.join(', ')}. Usá el SKU y la variante exactos de buscar_productos.` };
+    const who = await this.botWho();
+    const r = await this.quotes.createFromWhatsapp(
+      { customerId: ctx.customerId ? String(ctx.customerId) : null, contact: { name: ctx.contact?.name ?? '', phone: ctx.contact?.phone ?? '', conversationId: ctx.conversationId }, lines, notes: input.nota ?? '' },
+      who,
+      ctx.dryRun,
+    );
+    if (r.dryRun) return { simulado: true, total_con_iva: formatARS(r.totals.totalCents), mensaje: `(Chat de prueba: no se creó el presupuesto.) Total con IVA ${formatARS(r.totals.totalCents)}, válido hasta el ${dateAR(r.validUntil)}.` };
+    const q = r.quote;
+    return {
+      numero: q.number,
+      total_con_iva: formatARS(q.totals.totalCents),
+      valido_hasta: dateAR(q.validUntil),
+      enviado: r.sent,
+      mensaje: r.sent
+        ? `Te mandé el presupuesto ${q.number} por ${formatARS(q.totals.totalCents)} con IVA, válido hasta el ${dateAR(q.validUntil)}. Si querés, lo paso a pedido.`
+        : `Armé el presupuesto ${q.number} por ${formatARS(q.totals.totalCents)} con IVA, pero no lo pude mandar por acá; te lo envía una persona del equipo.`,
+    };
   }
 
   private async createOrder(input: z.infer<typeof TOOL_SCHEMAS.crear_pedido>, ctx: TurnCtx) {

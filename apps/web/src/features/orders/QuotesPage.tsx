@@ -137,8 +137,9 @@ function QuoteDetail({ id, quotes, onEdit }: { id: string; quotes: Quote[]; onEd
     }
   };
   const v = { version: q.version };
-  const edit = () => onEdit({ kind: 'presupuesto', editId: q.id, editNumber: q.number, version: q.version, customerId: q.customerId, items: q.items, discountPct: q.discountPct, notes: q.notes });
-  const toOrder = () => onEdit({ kind: 'pedido', customerId: q.customerId, items: q.items, discountPct: q.discountPct, fromQuote: { id: q.id, number: q.number, version: q.version } });
+  const prospect = q.contact && !q.customerId ? q.customer?.name : undefined;
+  const edit = () => onEdit({ kind: 'presupuesto', editId: q.id, editNumber: q.number, version: q.version, customerId: q.customerId ?? undefined, prospect, items: q.items, discountPct: q.discountPct, notes: q.notes });
+  const toOrder = () => onEdit({ kind: 'pedido', customerId: q.customerId ?? undefined, items: q.items, discountPct: q.discountPct, fromQuote: { id: q.id, number: q.number, version: q.version, prospect } });
   const refreshPrices = () => void act('refresh-prices', v, `${q.number} actualizado a precios de hoy`);
   const duplicate = () => void act('duplicate', {}, 'Copia creada con precios de hoy', (r) => navigate(`/pedidos/presupuestos/${r.id}`));
   const canOrder = can('orders.create');
@@ -228,6 +229,17 @@ function QuoteDetail({ id, quotes, onEdit }: { id: string; quotes: Quote[]; onEd
               {q.customer?.ivaCondition}
               {q.customer?.circulo.member && ` · Socio Círculo ${q.customer.circulo.license}`}
             </div>
+            {q.contact && !q.customerId && (
+              <div className="banner info" style={{ marginTop: 8 }}>
+                Lo pidió por WhatsApp el número +{q.contact.phone}, que no es de ningún cliente. Para pasarlo a pedido, elegí el cliente al convertirlo (si no existe, cargalo primero en Clientes).
+                {q.contact.conversationId && (
+                  <>
+                    {' '}
+                    <Link to={`/whatsapp/${q.contact.conversationId}`}>Ver la conversación</Link>
+                  </>
+                )}
+              </div>
+            )}
           </div>
           <div className="tablewrap">
             <table className="rt">

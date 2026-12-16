@@ -340,6 +340,8 @@ td.c, th.c { text-align: center; }
   table.rt thead { display: none; }
   table.rt tr { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; background: var(--surface); }
   table.rt td { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 0; padding: 5px 0; text-align: right; min-width: 0; white-space: normal; }
+  /* Gana a `td.mono { nowrap }`: un comprobante largo ("Nota de débito Factura B 0004-00000001") se corta en vez de desbordar. */
+  table.rt td.mono { white-space: normal; overflow-wrap: anywhere; }
   table.rt td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; flex: none; max-width: 45%; }
   table.rt td.full { display: block; text-align: left; }
   table.rt td.full::before { content: none; }
@@ -505,3 +507,17 @@ td.c, th.c { text-align: center; }
 .hours{display:grid;grid-template-columns:auto auto 1fr 1fr;gap:6px 10px;align-items:center}
 @media (max-width:639px){.hours{grid-template-columns:auto 1fr 1fr}.hours .hl{grid-column:1/-1}}
 .chats .filters .seg{align-self:stretch}
+/* Inicio (7.10) */
+.stat .v.warn { color: var(--warn); } .stat .v.bad { color: var(--bad); }
+.stat.link { text-decoration: none; color: var(--ink); } .stat.link:hover { border-color: var(--accent); }
+.todo { display: flex; flex-direction: column; }
+.todo-i { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 16px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.todo-i:last-child { border-bottom: 0; } .todo-i:hover { background: var(--sunk); }
+.todo-i a { color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.todo-i .sev { width: 8px; height: 8px; border-radius: 50%; }
+.sev.bad { background: var(--bad); } .sev.warn { background: var(--warn); } .sev.info { background: var(--info); }
+.todo-i .go { font-size: 12px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 760px) { .todo-i { padding: 11px 12px; gap: 10px; } }
+/* Aviso de tope en la tarjeta: opciones apiladas, con texto que puede ocupar dos líneas. */
+.authbox .row { flex-direction: column; align-items: stretch; }
+.authbox .btn { white-space: normal; text-align: center; height: auto; line-height: 1.3; padding-top: 6px; padding-bottom: 6px; }

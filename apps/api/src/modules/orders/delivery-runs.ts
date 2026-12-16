@@ -42,7 +42,7 @@ export class DeliveryRunsService {
     const pendingRunIds = await this.orders.distinct('delivery.runId', { status: 'en_tanda' });
     const from = f.from ?? addDays(todayAR(), -1);
     const runs = await this.runs
-      .find({ ...scope, $or: op([{ date: op({ $gte: from }) }, { _id: op({ $in: pendingRunIds }) }]) })
+      .find({ ...scope, $or: [{ date: op({ $gte: from }) }, { _id: op({ $in: pendingRunIds }) }] })
       .sort({ date: 1, windowFrom: 1 })
       .lean<DeliveryRunDoc[]>();
     return this.views(runs);

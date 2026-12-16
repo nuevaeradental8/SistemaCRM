@@ -753,3 +753,108 @@ export async function seedWhatsapp(conn: Connection) {
   }
   return { created: true };
 }
+
+/**
+ * Casos que se prueban sin claves (Etapa 9): un comprobante de transferencia por confirmar (con su foto, en
+ * WhatsApp), una conversación fuera de la ventana de 24 h (solo plantillas), una devolución con crédito en cuenta
+ * corriente y avisos en Inicio.
+ */
+export async function seedFollowups(conn: Connection) {
+  if (await conn.collection('returns').findOne({ example: true })) return { created: false };
+  const { applyDiscount, invoiceTotals, lineNet } = await import('@ned/shared');
+  const { nextNumber } = await import('../common/counters');
+  const { applyStock } = await import('../modules/inventory/stock');
+  const { postLedger } = await import('../modules/customers/ledger');
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const { join, resolve } = await import('node:path');
+  const { randomUUID } = await import('node:crypto');
+  const customer = async (key: string) => (await conn.model('Customer').findOne({ example: true, name: EXAMPLE_CUSTOMERS.find((c) => c.key === key)!.name }).lean()) as unknown as { _id: Types.ObjectId; name: string; phone: string };
+  const ago = (min: number) => new Date(Date.now() - min * 60_000);
+  const digits = (p: string) => p.replace(/\D/g, '');
+  const Convs = conn.collection('whatsappConversations');
+  const Msgs = conn.collection('whatsappMessages');
+
+  // 1. Comprobante de transferencia de Lucía Ferreyra, por confirmar en Cobranzas.
+  const c04 = await customer('C04');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="460" viewBox="0 0 360 460"><rect width="360" height="460" fill="#fff"/><rect width="360" height="64" fill="#1f6f8b"/><text x="20" y="40" font-family="Arial" font-size="20" fill="#fff">Comprobante de transferencia</text><g font-family="Arial" font-size="15" fill="#222"><text x="20" y="110">Fecha: ${new Date().toLocaleDateString('es-AR')}</text><text x="20" y="145">De: Lucía Ferreyra</text><text x="20" y="180">Para: Nueva Era Dental</text><text x="20" y="215">Concepto: Pedido</text><text x="20" y="270" font-size="30" font-weight="bold">$ 58.200,00</text><text x="20" y="320" fill="#777">Operación 000193-EJEMPLO</text></g><text x="20" y="430" font-family="Arial" font-size="12" fill="#999">Imagen de ejemplo</text></svg>`;
+  const fileId = randomUUID();
+  const dir = resolve(process.env.UPLOADS_DIR ?? './uploads');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, fileId), svg);
+  await conn.collection('files').insertOne({ _id: fileId as never, kind: 'svg', size: Buffer.byteLength(svg), purpose: 'whatsapp', createdBy: null });
+  const conv04 = (
+    await Convs.insertOne({ phone: digits(c04.phone), profileName: 'Lucía Ferreyra', customerId: c04._id, status: 'bot', assignedUserId: null, lastMessageAt: ago(40), lastCustomerMessageAt: ago(42), lastPreview: 'Recibimos el comprobante. Lo revisa una persona del equipo y queda acreditado.', unread: 0, processingUntil: null, keepUntil: null, anonymizedAt: null, example: true, createdAt: ago(45), updatedAt: ago(40) })
+  ).insertedId;
+  const base = { conversationId: conv04, userId: null, handled: true, attempts: 1, error: '', templateName: null, ref: null, mediaPurgedAt: null };
+  const photo = await Msgs.insertOne({ ...base, direction: 'in', author: 'cliente', kind: 'image', body: 'Te paso el comprobante de la transferencia 🙌', media: { kind: 'image', fileId, mime: 'image/svg+xml', filename: 'comprobante.svg', providerMediaId: null }, providerMessageId: 'wamid.ejemplo.c04.1', at: ago(42), status: 'recibido', agentRun: null, attempts: 0 });
+  await Msgs.insertOne({ ...base, direction: 'out', author: 'bot', kind: 'text', body: 'Recibimos el comprobante. Lo revisa una persona del equipo y queda acreditado.', media: null, providerMessageId: 'wamid.ejemplo.c04.2', at: ago(40), status: 'leido', agentRun: { provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 1_900, outputTokens: 60, toolCalls: [{ name: 'registrar_comprobante_transferencia', input: {}, output: '', ms: 90 }], ms: 2_800 } });
+  const order04 = (await conn.model('Order').findOne({ customerId: c04._id }).sort({ createdAt: -1 }).lean()) as unknown as { _id: Types.ObjectId } | null;
+  await conn.collection('transferProofs').insertOne({ customerId: c04._id, orderId: order04?._id ?? null, conversationId: conv04, messageId: photo.insertedId, fileId, status: 'pendiente', paymentId: null, resolvedBy: null, resolvedAt: null, note: '', createdAt: ago(41), example: true });
+
+  // 2. Conversación con la Clínica de hace 3 días: fuera de la ventana de 24 h, una persona solo puede mandar plantillas.
+  const c02 = await customer('C02');
+  const conv02 = (
+    await Convs.insertOne({ phone: digits(c02.phone), profileName: 'Compras Clínica Atlántica', customerId: c02._id, status: 'bot', assignedUserId: null, lastMessageAt: ago(3 * 1440), lastCustomerMessageAt: ago(3 * 1440 + 2), lastPreview: 'Sí: el presupuesto vale 7 días. Cuando quieras te lo paso a pedido.', unread: 0, processingUntil: null, keepUntil: null, anonymizedAt: null, example: true, createdAt: ago(3 * 1440 + 5), updatedAt: ago(3 * 1440) })
+  ).insertedId;
+  await Msgs.insertMany([
+    { ...base, conversationId: conv02, direction: 'in', author: 'cliente', kind: 'text', body: '¿El presupuesto que nos mandaron sigue vigente?', media: null, providerMessageId: 'wamid.ejemplo.c02.1', at: ago(3 * 1440 + 2), status: 'recibido', agentRun: null, attempts: 0 },
+    { ...base, conversationId: conv02, direction: 'out', author: 'bot', kind: 'text', body: 'Sí: el presupuesto vale 7 días. Cuando quieras te lo paso a pedido.', media: null, providerMessageId: 'wamid.ejemplo.c02.2', at: ago(3 * 1440), status: 'leido', agentRun: { provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 1_500, outputTokens: 40, toolCalls: [{ name: 'consultar_pedido', input: {}, output: '', ms: 80 }], ms: 2_100 } },
+  ]);
+
+  // 3. Devolución de un renglón de un remito sin facturar de Consultorio Sonrisas: vuelve al stock y queda crédito.
+  const c05 = await customer('C05');
+  const remito = (await conn.model('Remito').findOne({ customerId: c05._id, invoiceId: null, voided: null }).sort({ number: 1 }).lean()) as unknown as {
+    _id: Types.ObjectId;
+    formatted: string;
+    orderIds: Types.ObjectId[];
+    discountPct: number;
+    items: { productId: Types.ObjectId; variantId: Types.ObjectId; sku: string; name: string; variantName: string; unitPriceCents: number; discountPct: number; vatRate: number }[];
+  } | null;
+  let returnNumber: string | null = null;
+  if (remito?.items[0]) {
+    const l = remito.items[0];
+    const netCents = applyDiscount(lineNet(l.unitPriceCents, 1, l.discountPct), remito.discountPct);
+    const t = invoiceTotals([{ netCents, vatRate: l.vatRate, kind: 'item' }], 0);
+    await conn.transaction(async (session) => {
+      const _id = new Types.ObjectId();
+      returnNumber = `D-${String(await nextNumber(conn, 'return', session)).padStart(4, '0')}`;
+      await applyStock(conn, session, { productId: l.productId, variantId: l.variantId, qty: 1, reason: 'return', refType: 'return', refId: String(_id), note: returnNumber });
+      const { entry } = await postLedger(conn, session, { customerId: c05._id, type: 'ajuste', creditCents: t.totalCents, refType: 'return', refId: _id, refNumber: returnNumber, description: `Crédito por devolución ${returnNumber} (R ${remito.formatted})` });
+      await conn.collection('returns').insertOne(
+        {
+          _id,
+          number: returnNumber,
+          customerId: c05._id,
+          orderId: remito.orderIds[0] ?? null,
+          remitoId: remito._id,
+          remitoNumber: remito.formatted,
+          invoiceId: null,
+          items: [{ productId: l.productId, variantId: l.variantId, sku: l.sku, name: l.name, variantName: l.variantName, qty: 1, unitPriceCents: l.unitPriceCents, discountPct: l.discountPct, vatRate: l.vatRate, netCents, restock: true }],
+          reason: 'error_pedido',
+          notes: 'Se llevó un tono que no era',
+          settlement: 'credito_cc',
+          totals: { netCents: t.netCents, vatCents: t.vatCents, totalCents: t.totalCents },
+          creditNoteId: null,
+          creditNoteStatus: null,
+          ledgerEntryId: entry._id,
+          paymentId: null,
+          exchangeOrderId: null,
+          status: 'confirmada',
+          voided: null,
+          userId: (await conn.model('User').findOne({ email: 'julian@ejemplo.test' }, { _id: 1 }).lean<{ _id: Types.ObjectId }>())?._id ?? new Types.ObjectId(),
+          at: ago(120),
+          example: true,
+        },
+        { session },
+      );
+    });
+  }
+
+  // 4. Avisos en Inicio (Configuración → Avisos, columna "en la app").
+  const wa = (await conn.model('Order').findOne({ source: 'whatsapp', status: 'nuevo' }).lean()) as unknown as { number: string } | null;
+  await conn.collection('notifications').insertMany([
+    { event: 'order.whatsapp_new', title: `Pedido nuevo por WhatsApp: ${wa?.number ?? ''}`.trim(), text: 'Lo cargó el asistente de WhatsApp.', roles: ['admin', 'ventas'], link: '/pedidos', at: ago(90), dismissedBy: [], example: true },
+    { event: 'payment.transfer_to_confirm', title: `Comprobante de transferencia de ${c04.name}`, text: 'Confirmalo en Cuenta corriente → Cobranzas.', roles: ['admin', 'ventas'], link: '/facturacion/cobranzas', at: ago(41), dismissedBy: [], example: true },
+  ]);
+  return { created: true, returnNumber };
+}

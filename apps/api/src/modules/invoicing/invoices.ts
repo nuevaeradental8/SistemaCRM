@@ -73,6 +73,7 @@ interface Draft {
   receptorDocument: string;
   partyOverride?: InvoiceDoc['customer'];
   associatedInvoiceId?: Types.ObjectId;
+  returnId?: Types.ObjectId;
 }
 
 /** Facturación electrónica (6.7, 6.8, 9). La factura se arma en una transacción; el CAE se pide después, en la cola. */
@@ -206,8 +207,9 @@ export class InvoicesService implements OnModuleInit {
       totals,
       payment: { method: d.payment.method, installments, installmentCents: installmentsOf(totals.totalCents, installments)[0]!, surchargeBps: d.surchargeBps },
       receptor: { ...receptorDoc(d.receptorDocument), condIvaId: IVA_CONDITION_ID[d.customer.ivaCondition] ?? 5 },
-      arca: { status: manual ? 'pendiente_manual' : 'pendiente', source: manual ? 'manual' : 'webservice', env: s.arca.env, cae: null, caeExpiry: null, cbteDate: null, requestedAt: null, attempts: 0, attemptNumber: null, observations: [] },
+      arca: { status: manual ? ('pendiente_manual' as const) : ('pendiente' as const), source: manual ? ('manual' as const) : ('webservice' as const), env: s.arca.env, cae: null, caeExpiry: null, cbteDate: null, requestedAt: null, attempts: 0, attemptNumber: null, observations: [] },
       associatedInvoiceId: d.associatedInvoiceId ?? null,
+      returnId: d.returnId ?? null,
       issuedAt: new Date(),
       issuer: { ...issuerSnapshot(s, 'factura'), arcaCuit: s.arca.cuit || s.business.cuit || '' },
       customer: d.partyOverride ?? partySnapshot(d.customer),
@@ -380,6 +382,10 @@ export class InvoicesService implements OnModuleInit {
             { session, ordered: true },
           );
         }
+      } else if (i.type === 'nota_credito' && i.returnId) {
+        // 6.13: devolución facturada. Solo acredita lo devuelto; la factura sigue vigente.
+        await post({ customerId: i.customerId, type: 'nota_credito', creditCents: i.totals.totalCents, description: `${label} · devolución` });
+        await this.conn.collection('returns').updateOne({ _id: i.returnId }, { $set: { creditNoteStatus: 'autorizado' } }, { session });
       } else if (i.type === 'nota_credito' && i.associatedInvoiceId) {
         // Anulación: revierte lo que asentó la factura, libera los remitos y da de baja las cuotas.
         const orig = await this.invoices.findById(i.associatedInvoiceId).session(session).lean<InvoiceDoc>();
@@ -465,12 +471,46 @@ export class InvoicesService implements OnModuleInit {
     return this.get(id);
   }
 
+  /**
+   * 6.13: nota de crédito parcial por una devolución, dentro de la transacción de la devolución. Los renglones vienen
+   * con el precio y el descuento del remito; el descuento de la factura se aplica igual que en ella.
+   */
+  async creditNoteForReturnInTx(session: ClientSession, invoiceId: Types.ObjectId, lines: InvoiceLine[], returnId: Types.ObjectId, who: Who) {
+    const i = await this.find(String(invoiceId), session);
+    if (i.type !== 'factura' || i.arca.status !== 'autorizado') throw badState('La factura todavía no tiene CAE: esperá a que se autorice para hacer la devolución.');
+    if (i.voided || i.voidedBy) throw badState('La factura está anulada.');
+    const s = await this.settings.get();
+    const c = await this.customerFor(String(i.customerId), session);
+    return this.insert(
+      session,
+      {
+        type: 'nota_credito',
+        letter: i.letter,
+        customer: c,
+        lines,
+        discountPct: i.discountPct,
+        payment: { method: i.payment.method, installments: i.payment.installments as 1 | 3 | 6 },
+        surchargeBps: 0,
+        remitos: [],
+        manualInvoice: false,
+        forceManual: i.arca.source === 'manual' && s.arca.mode === 'manual',
+        receptorDocument: i.receptor.docNro === '0' ? '' : i.receptor.docNro,
+        partyOverride: i.customer,
+        associatedInvoiceId: i._id,
+        returnId,
+      },
+      who,
+      s,
+    );
+  }
+
   /** Anular (admin): nota de crédito electrónica por el total, asociada. Al autorizarse revierte la factura. */
   async void(id: string, input: z.infer<typeof invoiceVoidSchema>, key: string | undefined, who: Who) {
     const r = await idempotent(this.conn, who.userId, key, async (session) => {
       const i = await this.find(id, session);
       if (i.type !== 'factura' || i.arca.status !== 'autorizado') throw badState('Solo se anulan facturas autorizadas.');
       if (i.voided || i.voidedBy) throw badState('Esta factura ya tiene una nota de crédito.');
+      if (await this.invoices.exists({ associatedInvoiceId: i._id, returnId: op({ $ne: null }) }).session(session)) throw badState('La factura tiene devoluciones con nota de crédito: lo que queda se devuelve con otra devolución.');
       const s = await this.settings.get();
       const c = await this.customerFor(String(i.customerId), session);
       const res = await this.insert(
@@ -630,28 +670,59 @@ export class InvoicesService implements OnModuleInit {
     };
   }
 
-  /** Archivo de liquidación (generador intercambiable por formato). TODO(confirmar) 15.5: formato real del Círculo. */
+  /** Archivo de liquidación del Círculo (7.9), con el formato de la muestra que entrega el negocio (decisión 193). */
   async settlementFile(period: string) {
     const s = await this.settings.get();
-    const st = await this.settlement(period);
-    const gen = CIRCULO_FORMATS[s.circulo.fileFormat];
-    return { filename: `circulo-${period}.txt`, content: gen(st, s.business.name, s.arca.cuit || s.business.cuit || '') };
+    const rows = await this.installments.find({ period, voided: false }).lean<CirculoInstallmentDoc[]>();
+    const invs = await this.invoices.find({ _id: op({ $in: rows.map((r) => r.invoiceId) }) }, { letter: 1, pointOfSale: 1, number: 1, issuedAt: 1, 'arca.cbteDate': 1 }).lean<InvoiceDoc[]>();
+    const lines = rows.map((r) => {
+      const i = invs.find((x) => x._id.equals(r.invoiceId));
+      if (!i?.number) throw new AppError('VALIDATION_ERROR', 409, `${r.invoiceLabel} todavía no tiene número de ARCA.`);
+      const d = i.arca.cbteDate ? fmtArcaDate(i.arca.cbteDate) : todayAR(i.issuedAt);
+      return { license: r.license, letter: i.letter, pointOfSale: i.pointOfSale, number: i.number, date: addMonthsClamped(d, r.n - 1), amountCents: r.amountCents };
+    });
+    return { filename: `circulo-${period}.txt`, content: CIRCULO_FORMATS[s.circulo.fileFormat](lines, todayAR()) };
   }
 }
 
 const fmtArcaDate = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d);
+/** Misma fecha n meses después; si ese mes no tiene el día (31), el último del mes. */
+export function addMonthsClamped(isoDate: string, months: number) {
+  const [y, m, d] = isoDate.split('-').map(Number) as [number, number, number];
+  const total = y * 12 + (m - 1) + months;
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12) + 1;
+  const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+}
 
-type Settlement = Awaited<ReturnType<InvoicesService['settlement']>>;
-const pad = (v: string | number, n: number) => String(v).padStart(n, '0').slice(-n);
-const rpad = (v: string, n: number) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().padEnd(n, ' ').slice(0, n);
-/** Formatos del archivo del Círculo. `v1`: ancho fijo como en la demo (cabecera, una línea por cuota y total). */
-export const CIRCULO_FORMATS: Record<'v1', (s: Settlement, business: string, cuit: string) => string> = {
-  v1: (s, business, cuit) =>
-    [
-      `H${rpad(business, 20)}${pad(cuit, 11)}${s.period.replace('-', '')}${pad(s.items.length, 5)}`,
-      ...s.items.map((i) => `D${rpad(i.license.replace(/^MP\s*/i, ''), 6)}${pad(i.cuit, 11)}${rpad(i.invoice.replace(/\s+/g, ''), 18)}${pad(i.n, 2)}/${pad(i.of, 2)}${pad(i.amountCents, 12)}`),
-      `T${pad(s.items.length, 5)}${pad(s.totalCents, 14)}`,
-    ].join('\n'),
+export interface CirculoLine {
+  license: string;
+  letter: string;
+  pointOfSale: number;
+  number: number;
+  /** AAAA-MM-DD: fecha de la cuota (la de la compra, corrida un mes por cuota). */
+  date: string;
+  amountCents: number;
+}
+const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+/**
+ * Formato del Círculo Odontológico (muestra del negocio): ancho fijo de 59 caracteres, CRLF, una línea por cuota del
+ * período, sin cabecera ni total, ordenado por letra, fecha y número. Las notas de crédito no van.
+ *   matrícula (5, ceros a la izquierda) · fecha de la cuota dd/mm/aaaa · "FAC  " · letra · punto de venta (4) ·
+ *   " " · número (8) · 4 espacios · fecha de generación dd/mm/aaaa · importe con punto decimal alineado a la derecha (11)
+ */
+export const CIRCULO_FORMATS: Record<'v1', (lines: CirculoLine[], generatedOn: string) => string> = {
+  v1: (lines, generatedOn) =>
+    [...lines]
+      .sort((a, b) => a.letter.localeCompare(b.letter) || a.date.localeCompare(b.date) || a.pointOfSale - b.pointOfSale || a.number - b.number)
+      .map((l) => {
+        const license = l.license.replace(/\D/g, '');
+        if (!license || license.length > 5) throw new AppError('VALIDATION_ERROR', 409, `La matrícula "${l.license}" no tiene entre 1 y 5 dígitos: corregila en la ficha del cliente.`);
+        const amount = `${Math.floor(l.amountCents / 100)}.${String(l.amountCents % 100).padStart(2, '0')}`;
+        return `${license.padStart(5, '0')}${ddmmyyyy(l.date)}FAC  ${l.letter}${String(l.pointOfSale).padStart(4, '0')} ${String(l.number).padStart(8, '0')}    ${ddmmyyyy(generatedOn)}${amount.padStart(11, ' ')}\r\n`;
+      })
+      .join(''),
 };
 
 @Controller()

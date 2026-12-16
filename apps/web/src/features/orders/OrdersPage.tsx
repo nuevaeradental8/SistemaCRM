@@ -149,7 +149,7 @@ function OrderCard({ o, onEdit, onRepeat }: { o: Order; onEdit: () => void; onRe
     } catch (e) {
       if (e instanceof ApiError && e.code === 'CREDIT_LIMIT_EXCEEDED') {
         const d = e.details as { balance: number; total: number; limit: number };
-        setAsk({ kind: 'credit', text: `Con este pedido la cuenta corriente queda en ${formatARS(d.balance + d.total)} y el tope es ${formatARS(d.limit)}.` });
+        setAsk({ kind: 'credit', text: `Supera el tope de cuenta corriente: con este pedido la cuenta quedaría en ${formatARS(d.balance + d.total)} y el tope es ${formatARS(d.limit)}. ¿Cómo seguimos?` });
       } else if (e instanceof ApiError && e.code === 'INSUFFICIENT_STOCK') setAsk({ kind: 'stock', text: `${e.message} Editá el pedido o cargá mercadería.` });
       else toast(errorText(e), true);
     } finally {
@@ -217,12 +217,12 @@ function OrderCard({ o, onEdit, onRepeat }: { o: Order; onEdit: () => void; onRe
           <div className="row" style={{ gap: 4, marginTop: 6 }}>
             {ask.kind === 'credit' && can('credit.override') && (
               <button className="btn sm pri" disabled={busy} onClick={() => void confirm({ override: true })} data-write>
-                Autorizar y confirmar
+                Autorizar en cuenta corriente
               </button>
             )}
             {ask.kind === 'credit' && can('orders.edit') && (
               <button className="btn sm" disabled={busy} onClick={() => void confirm({ switchToTransfer: true })} data-write>
-                Pasar a transferencia
+                Confirmar cobrando por transferencia
               </button>
             )}
             {ask.kind === 'cancel' && (
@@ -231,9 +231,10 @@ function OrderCard({ o, onEdit, onRepeat }: { o: Order; onEdit: () => void; onRe
               </button>
             )}
             <button className="btn sm" onClick={() => setAsk(null)}>
-              {ask.kind === 'stock' ? 'Cerrar' : 'Cancelar'}
+              {ask.kind === 'stock' ? 'Cerrar' : ask.kind === 'credit' ? 'Dejarlo sin confirmar' : 'Cancelar'}
             </button>
           </div>
+          {ask.kind === 'credit' && can('orders.edit') && <div className="sub2" style={{ marginTop: 6 }}>Cobrando por transferencia el pedido no suma a la cuenta corriente: se registra el cobro cuando llegue la transferencia.</div>}
         </div>
       )}
       <div className="row" style={{ gap: 4 }}>

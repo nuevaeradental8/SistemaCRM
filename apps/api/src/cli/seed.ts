@@ -5,7 +5,7 @@ import { hashSecret } from '../modules/auth/password';
 import { ensureSettings } from '../modules/settings/settings.service';
 import type { SettingsData } from '../modules/settings/settings.model';
 import type { Types } from 'mongoose';
-import { seedCustomers, seedInventory, seedInvoices, seedOrders, seedPurchasing, seedSales, seedWhatsapp } from './example-data';
+import { seedCustomers, seedInventory, seedInvoices, seedOrders, seedPurchasing, seedSales, seedWhatsapp, seedFollowups } from './example-data';
 import { connect, run } from './db';
 
 const USERS = [
@@ -55,6 +55,8 @@ void run(async () => {
   console.log(comp.created ? '✓ Compras: un pedido pendiente a un distribuidor y otro recibido con su ingreso' : '· Compras de ejemplo ya cargadas');
   const wa = await seedWhatsapp(conn);
   console.log(wa.created ? '✓ WhatsApp: 3 conversaciones (un pedido del bot, una consulta con aviso de reposición y un número derivado)' : '· Conversaciones de ejemplo ya cargadas');
+  const fu = await seedFollowups(conn);
+  console.log(fu.created ? `✓ Para probar sin claves: comprobante de transferencia por confirmar, conversación fuera de las 24 h, devolución ${fu.returnNumber ?? ''} y avisos en Inicio` : '· Casos de prueba ya cargados');
   console.log('\nContraseña: SEED_PASSWORD del .env · PIN: SEED_PIN del .env');
   await conn.close();
 });

@@ -7,6 +7,7 @@ import { SectionHeader } from '../../app/Layout';
 import { SECTIONS } from '../../app/nav';
 import { Empty, errorText, Field, Modal, useToast } from '../../components/ui';
 import { api, downloadPdf } from '../../lib/api';
+import { ReturnModal, ReturnsPanel } from './Returns';
 import { fmtDateTime, sendLabel } from '../../lib/format';
 import { fmtDay } from '../orders/api';
 import { REMITO_PILL, useRemito, useRemitos, type Remito } from './api';
@@ -100,6 +101,7 @@ function RemitoDetail({ id }: { id: string }) {
   const r = useRemito(id).data;
   const [sending, setSending] = useState(false);
   const [voiding, setVoiding] = useState(false);
+  const [returning, setReturning] = useState(false);
   const [invoicing, setInvoicing] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!r) return <div className="panel panel-b muted">Cargando…</div>;
@@ -255,13 +257,22 @@ function RemitoDetail({ id }: { id: string }) {
           <Link to={`/clientes/${r.customerId}`} className="btn sm">
             Ver ficha del cliente
           </Link>
-          {can('documents.void') && open && (
-            <button className="btn sm danger" onClick={() => setVoiding(true)} data-write>
-              Anular remito
-            </button>
-          )}
+          <span className="row" style={{ gap: 6 }}>
+            {can('returns.create') && !r.voided && (
+              <button className="btn sm" onClick={() => setReturning(true)} data-write>
+                Devolución
+              </button>
+            )}
+            {can('documents.void') && open && (
+              <button className="btn sm danger" onClick={() => setVoiding(true)} data-write>
+                Anular remito
+              </button>
+            )}
+          </span>
         </div>
+        <ReturnsPanel remitoId={r.id} title="Devoluciones de este remito" />
       </div>
+      {returning && <ReturnModal remitoId={r.id} onClose={() => setReturning(false)} />}
       {sending && <SendModal r={r} onClose={() => setSending(false)} onSent={refresh} />}
       {voiding && <VoidRemitoModal r={r} onClose={() => setVoiding(false)} onDone={refresh} />}
       {invoicing && <InvoiceRemitoModal r={r} onClose={() => setInvoicing(false)} />}

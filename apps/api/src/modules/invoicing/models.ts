@@ -36,6 +36,8 @@ export interface InvoiceDoc {
     observations: string[];
   };
   associatedInvoiceId: Types.ObjectId | null;
+  /** Nota de crédito parcial por una devolución (6.13): no anula la factura asociada. */
+  returnId?: Types.ObjectId | null;
   /** Nota de crédito que la anula (pedida o autorizada). */
   voidedBy: { invoiceId: Types.ObjectId; reason: string; at: Date; userId: Types.ObjectId | null } | null;
   voided: boolean;
@@ -72,6 +74,7 @@ export const invoiceSchema = new Schema<InvoiceDoc>(
     receptor: mixed,
     arca: mixed,
     associatedInvoiceId: { type: Schema.Types.ObjectId, default: null },
+    returnId: { type: Schema.Types.ObjectId, default: null },
     voidedBy: { type: Schema.Types.Mixed, default: null },
     voided: { type: Boolean, default: false },
     ledgerEntryIds: { type: [Schema.Types.ObjectId], default: [] },

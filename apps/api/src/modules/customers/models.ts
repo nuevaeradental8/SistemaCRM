@@ -5,8 +5,14 @@ const audit = {
   updatedBy: { type: Schema.Types.ObjectId, default: null },
 };
 
+/** Campos de `audit` (quién creó y modificó). */
+interface Audited {
+  createdBy?: Types.ObjectId | null;
+  updatedBy?: Types.ObjectId | null;
+}
+
 // 5.7
-export interface CustomerDoc {
+export interface CustomerDoc extends Audited {
   _id: Types.ObjectId;
   code: string;
   name: string;
@@ -111,7 +117,7 @@ export interface PaymentDoc {
   customerId: Types.ObjectId;
   at: Date;
   amountCents: number;
-  kind: 'cobro' | 'nota_credito_interna' | 'descuento' | 'acreditacion';
+  kind: 'cobro' | 'nota_credito_interna' | 'descuento' | 'acreditacion' | 'reintegro';
   method: string | null;
   reference: string;
   allocations: { orderId?: Types.ObjectId; remitoId?: Types.ObjectId; invoiceId?: Types.ObjectId; chargeId?: Types.ObjectId; amountCents: number }[];

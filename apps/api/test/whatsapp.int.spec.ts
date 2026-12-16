@@ -136,6 +136,46 @@ describe('agente (10.2 y 10.3)', () => {
     await poll(async () => (await t.conn.collection('whatsappMessages').findOne({ providerMessageId: sentId }))!.status).toBe('leido');
   });
 
+  it('presupuesto: lo arma y lo manda en PDF por la conversación, al cliente o a un número sin cliente', async () => {
+    const c = await customer(0);
+    await say(c.wa, 'Me pasás un presupuesto de 3 cajas de guantes M?');
+    await poll(() => sentTo(c.wa).some((m) => m.type === 'document')).toBe(true);
+    const q = (await t.conn.collection('quotes').findOne({ customerId: new Types.ObjectId(c.id) }))!;
+    expect(q).toMatchObject({ status: 'enviado', contact: null });
+    expect(q.items[0]).toMatchObject({ sku: 'GUA-NIT-100', variantName: 'M', qty: 3 });
+    expect(q.sends[0]).toMatchObject({ channel: 'whatsapp' });
+    expect(sentTo(c.wa).find((m) => m.type === 'document')!.document!.filename).toBe(`Presupuesto-${q.number}.pdf`);
+    await poll(() => sentTo(c.wa).some((m) => m.text?.body.includes(`Te mandé el presupuesto ${q.number}`))).toBe(true);
+    await poll(async () => (await t.conn.collection('quotes').findOne({ _id: q._id }))!.sends[0].status).toBe('enviado');
+
+    // Número sin cliente: va a consumidor final con el contacto; para pasarlo a pedido se elige el cliente.
+    const unknown = '5491177777777';
+    const body = inboundBody({ from: unknown, text: 'presupuesto de 2 cajas de guantes S', name: 'Laura Consultorio' });
+    await webhook(body, sign(body));
+    await poll(() => sentTo(unknown).some((m) => m.type === 'document')).toBe(true);
+    const pq = (await t.conn.collection('quotes').findOne({ 'contact.phone': unknown }))!;
+    expect(pq).toMatchObject({ status: 'enviado', contact: { name: 'Laura Consultorio', phone: unknown } });
+    const view = (await api(ventas.token).get(`/quotes/${String(pq._id)}`)).body;
+    expect(view).toMatchObject({ customerId: null, customer: { name: 'Laura Consultorio', code: 'WhatsApp' }, contact: { phone: unknown } });
+    const pdf = await t.http().get(`/api/v1/quotes/${String(pq._id)}/pdf`).set(bearer(ventas.token));
+    expect(pdf.status).toBe(200);
+    const conv = { items: view.items.map((i: { productId: string; variantId: string; qty: number }) => ({ productId: i.productId, variantId: i.variantId, qty: i.qty })), payment: { method: 'transferencia' }, quoteVersion: view.version };
+    expect((await api(ventas.token).post(`/quotes/${String(pq._id)}/convert`, conv)).status).toBe(400);
+    const dest = await customer(0);
+    const o = await api(ventas.token).post(`/quotes/${String(pq._id)}/convert`, { ...conv, customerId: dest.id });
+    expect(o.status, JSON.stringify(o.body)).toBe(201);
+    expect(o.body.customerId).toBe(dest.id);
+    expect((await api(ventas.token).get(`/quotes/${String(pq._id)}`)).body).toMatchObject({ status: 'convertido', customerId: dest.id });
+  });
+
+  it('una configuración guardada antes de existir crear_presupuesto lo toma como habilitado', async () => {
+    await reauth(t, admin.token);
+    const cur = (await api(admin.token).get('/settings')).body.agent;
+    const { crear_presupuesto: _, ...tools } = cur.toolsEnabled;
+    expect((await api(admin.token).patch('/settings/agent', { ...cur, toolsEnabled: tools })).status).toBe(200);
+    expect((await api(admin.token).get('/settings')).body.agent.toolsEnabled.crear_presupuesto).toBe(true);
+  });
+
   it('si supera el tope igual lo crea, marcado, y el bot avisa que queda pendiente de aprobación', async () => {
     const c = await customer(1_000_000); // tope $10.000
     await say(c.wa, '2 cajas de guantes M a la cuenta corriente');

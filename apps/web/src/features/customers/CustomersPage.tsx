@@ -10,6 +10,8 @@ import { useConversations } from '../whatsapp/api';
 import { fmtDateTime } from '../../lib/format';
 import { creditPill, useCustomer, useCustomerSummary, useCustomers, useLedger, type Customer, type CustomerFilter } from './api';
 import { CustomerOrders } from '../orders/CustomerOrders';
+import { ReturnsPanel } from '../billing/Returns';
+import { ConsumptionPanel } from './Consumption';
 import { AdjustmentModal, CreditLimitModal, CustomerModal, PaymentModal } from './Modals';
 
 const STATES: [CustomerFilter['state'] | undefined, string][] = [
@@ -189,7 +191,8 @@ function CustomerDetail({ id }: { id: string }) {
       <LedgerPanel c={c} />
       <CustomerOrders customerId={c.id} />
       {(can('whatsapp.reply') || can('settings.agent')) && <CustomerWhatsapp customerId={c.id} />}
-      <p className="sub">El historial de consumo se suma en la Etapa 9; los remitos sin facturar, en la Etapa 5.</p>
+      <ConsumptionPanel customerId={c.id} />
+      <ReturnsPanel customerId={c.id} allowNew />
       {modal === 'edit' && <CustomerModal customer={c} onClose={() => setModal(null)} />}
       {modal === 'pay' && <PaymentModal customerId={c.id} onClose={() => setModal(null)} />}
       {modal === 'adjust' && <AdjustmentModal customerId={c.id} onClose={() => setModal(null)} />}

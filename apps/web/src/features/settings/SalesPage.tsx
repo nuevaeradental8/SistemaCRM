@@ -162,9 +162,9 @@ function CirculoCard({ s }: { s: Settings }) {
         <Field label={<>Día de cierre del período <ToConfirm show={tc('closingDay')} /></>} hint="Lo facturado después de este día va a la liquidación del mes siguiente.">
           <input type="number" inputMode="numeric" min={1} max={28} value={v.closingDay} onChange={(e) => f.set('closingDay', Number(e.target.value))} />
         </Field>
-        <Field label={<>Formato del archivo de liquidación <ToConfirm show={tc('fileFormat')} /></>}>
+        <Field label="Formato del archivo de liquidación" hint="Una línea por cuota: matrícula, fecha, factura, fecha de cierre e importe.">
           <select value={v.fileFormat} onChange={(e) => f.set('fileFormat', e.target.value as 'v1')}>
-            <option value="v1">v1 · ancho fijo (a confirmar con el Círculo)</option>
+            <option value="v1">Círculo Odontológico · ancho fijo</option>
           </select>
         </Field>
       </div>

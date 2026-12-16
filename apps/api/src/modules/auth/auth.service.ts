@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { HUMAN_ROLES } from '@ned/shared';
 import jwt from 'jsonwebtoken';
-import { isValidObjectId, type Connection, type Model } from 'mongoose';
+import { isValidObjectId, type Types, type Connection, type Model } from 'mongoose';
 import type { AuthContext } from '../../common/auth-context';
 import { config } from '../../common/config';
 import { randomToken, safeEqual, sha256 } from '../../common/crypto';
@@ -13,6 +13,7 @@ import { withTransaction } from '../../common/transaction';
 import { AuditService, type Actor } from '../audit/audit.service';
 import { MailService } from '../mail/mail.service';
 import { SettingsService } from '../settings/settings.service';
+import { notify } from '../invoicing/arca.service';
 import { publicUser, type SessionDoc, type UserDoc } from '../users/models';
 import { assertStrongPassword, dummyVerify, hashSecret, verifySecret } from './password';
 import { UsersService } from './users.service';
@@ -165,6 +166,8 @@ export class AuthService {
         // 16.6: 10 intentos fallidos seguidos → bloqueo de 15 minutos con aviso por email.
         await this.users.updateOne({ _id: user._id }, { $set: { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MS) } });
         await this.audit.record({ userId: id, ip: meta.ip }, { action: 'auth.account_locked', entity: 'user', entityId: id });
+        // Aviso al admin (Inicio y email, según Configuración → Avisos).
+        await notify(this.conn, await this.settings.get(), this.mail, 'security.account_locked', `Se bloqueó la cuenta de ${user.name}`, `Hubo ${LOCK_AFTER_FAILS} intentos seguidos con contraseña incorrecta en la cuenta de ${user.name} (${user.email}). Se bloqueó por 15 minutos; la podés desbloquear en Configuración → Usuarios y puestos.`).catch(() => undefined);
         this.mail.sendInBackground({
           to: user.email,
           subject: 'Bloqueamos tu cuenta por intentos fallidos',
@@ -366,7 +369,7 @@ export class AuthService {
   async acceptInvitation(token: string, password: string, name: string | undefined, meta: RequestMeta): Promise<Required<Tokens>> {
     const inv = await this.invitations
       .findOne({ tokenHash: sha256(token), acceptedAt: null, expiresAt: op({ $gt: new Date() }) })
-      .lean<{ _id: unknown; email: string; name: string; role: UserDoc['role']; invitedBy: unknown }>();
+      .lean<{ _id: unknown; email: string; name: string; role: UserDoc['role']; invitedBy: Types.ObjectId }>();
     if (!inv) throw new AppError('INVALID_TOKEN', 400, 'La invitación no es válida o ya venció. Pedile una nueva al administrador.');
     assertStrongPassword(password, [inv.email.split('@')[0]!, name ?? inv.name]);
     const passwordHash = await hashSecret(password);

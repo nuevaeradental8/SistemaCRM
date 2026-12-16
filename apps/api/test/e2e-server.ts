@@ -66,7 +66,7 @@ async function main() {
     { name: 'Hernán', email: 'hernan@ejemplo.test', role: 'deposito', passwordHash, pinHash, example: true },
     { name: 'Cristian', email: 'cristian@ejemplo.test', role: 'reparto', passwordHash, pinHash, example: true },
   ]);
-  const { seedCustomers, seedInventory, seedInvoices, seedOrders, seedPurchasing, seedSales, seedWhatsapp } = await import('../src/cli/example-data');
+  const { seedCustomers, seedInventory, seedInvoices, seedOrders, seedPurchasing, seedSales, seedWhatsapp, seedFollowups } = await import('../src/cli/example-data');
   await seedInventory(conn);
   await seedCustomers(conn);
   await seedOrders(conn);
@@ -74,6 +74,7 @@ async function main() {
   await seedInvoices(conn);
   await seedPurchasing(conn);
   await seedWhatsapp(conn);
+  await seedFollowups(conn);
   // El bot atiende todo el día (los E2E pueden correr de noche).
   const allDay = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, { from: '00:00', to: '23:59' }]));
   await conn.collection('settings').updateOne({ _id: 'main' as never }, { $set: { 'agent.hours': allDay } });

@@ -7,6 +7,7 @@ import { SectionHeader } from '../../app/Layout';
 import { SECTIONS } from '../../app/nav';
 import { Empty, errorText, Field, Modal, useToast } from '../../components/ui';
 import { api, ApiError, downloadPdf, getToken } from '../../lib/api';
+import { ReturnModal } from './Returns';
 import { fmtDateTime, sendLabel } from '../../lib/format';
 import { INVOICE_PILL, invoiceLabel, useInvoice, useInvoices, useSettlement, type Invoice, type Remito } from './api';
 
@@ -107,6 +108,7 @@ function InvoiceDetail({ id }: { id: string }) {
   const navigate = useNavigate();
   const i = useInvoice(id).data;
   const [voiding, setVoiding] = useState(false);
+  const [returning, setReturning] = useState(false);
   const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!i) return <div className="panel panel-b muted">Cargando…</div>;
@@ -303,13 +305,21 @@ function InvoiceDetail({ id }: { id: string }) {
           <Link className="btn sm" to={`/clientes/${i.customerId}`}>
             Ver ficha del cliente
           </Link>
-          {can('documents.void') && authorized && i.type === 'factura' && !i.voidedBy && (
-            <button className="btn sm danger" onClick={() => setVoiding(true)} data-write>
-              Anular con nota de crédito
-            </button>
-          )}
+          <span className="row" style={{ gap: 6 }}>
+            {can('returns.create') && authorized && i.type === 'factura' && !i.voidedBy && i.remitoIds.length > 0 && (
+              <button className="btn sm" onClick={() => setReturning(true)} data-write>
+                Devolución
+              </button>
+            )}
+            {can('documents.void') && authorized && i.type === 'factura' && !i.voidedBy && (
+              <button className="btn sm danger" onClick={() => setVoiding(true)} data-write>
+                Anular con nota de crédito
+              </button>
+            )}
+          </span>
         </div>
       </div>
+      {returning && <ReturnModal remitoId={i.remitoIds.length === 1 ? i.remitoIds[0] : undefined} customerId={i.customerId} onClose={() => setReturning(false)} />}
       {voiding && <VoidInvoiceModal i={i} onClose={() => setVoiding(false)} onDone={(ncId) => (refresh(), navigate(`/facturacion/facturas/${ncId}`))} />}
       {sending && <SendInvoiceModal i={i} onClose={() => setSending(false)} onSent={refresh} />}
     </section>

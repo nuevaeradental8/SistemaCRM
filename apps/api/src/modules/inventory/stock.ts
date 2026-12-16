@@ -35,7 +35,7 @@ export async function applyStock(conn: Connection, session: ClientSession, c: St
   const updated = await Product.findOneAndUpdate(
     { _id: productId, variants: op({ $elemMatch: { _id: variantId, ...(c.qty < 0 && { stock: { $gte: -c.qty } }) } }) },
     { $inc: { 'variants.$.stock': c.qty } },
-    { new: true, session, projection: { sku: 1, variants: 1 } },
+    { returnDocument: 'after', session, projection: { sku: 1, variants: 1 } },
   ).lean<Pick<ProductDoc, 'sku' | 'variants'>>();
 
   if (!updated) {

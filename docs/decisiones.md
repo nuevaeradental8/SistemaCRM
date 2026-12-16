@@ -252,3 +252,39 @@ Decisiones que no están en la especificación o que la interpretan. Cada una di
 173. **WhatsApp**: lista con filtros (sin leer, bot, persona) y búsqueda; chat; panel con cliente, pedido detectado y lo que hizo el agente. En celular, lista o conversación con botón para volver. El pedido de WhatsApp en el tablero enlaza a su conversación; la ficha del cliente, a las suyas (y el admin puede borrarlas, Ley 25.326).
 174. **Configuración → Agente e integraciones** en cinco partes: Inteligencia artificial (modelos por uso, tope, precios, claves, consumo), Agente (comportamiento, instrucciones, chat de prueba), WhatsApp, Webhooks y Conservación.
 175. **Seed**: tres conversaciones de ejemplo (un pedido tomado por el bot, una consulta sin stock con su aviso de reposición y un número sin cliente derivado y sin leer) e instrucciones v1.
+
+## Etapa 9 — Inicio, tiempo real y cierre
+
+### Devoluciones (6.13)
+176. **Se parte del remito** (desde la factura que lo incluye o la ficha del cliente se elige el remito). Solo se devuelve lo no devuelto antes de cada variante, al precio, descuento del renglón y descuento general con que se vendió, con el mismo redondeo por renglón. Dos devoluciones simultáneas del mismo remito se serializan con una escritura en el remito (conflicto de escritura → reintento → recuento).
+177. **Facturado → nota de crédito electrónica parcial** asociada a la factura (con su descuento), por la misma cola del CAE. Al autorizarse acredita solo lo devuelto (`nota_credito`) y **no** anula la factura ni libera remitos (a diferencia de "anular factura"). Con devoluciones con nota de crédito, la factura ya no se anula entera: lo que queda se devuelve con otra devolución.
+178. **Sin facturar**: crédito en cuenta corriente (`ajuste`) o **efectivo**: reintegro que resta en la caja del día (pago `reintegro`), sin tocar el libro (lo cobrado y lo devuelto se compensan). Consumidor final solo efectivo. Una venta facturada no se devuelve en efectivo: nota de crédito y, si hace falta, la plata va como pago aparte.
+179. **Cambio** (acordado al aprobar el plan): la devolución queda como crédito (o nota de crédito si estaba facturada) y se crea un pedido nuevo a cuenta corriente con lo que se lleva, elegido en el mismo formulario. Se compensan en la cuenta.
+180. **Stock**: vuelve solo lo marcado (movimiento `return`); por defecto no vuelve con motivo "falla" o "vencido". Numeración `D-0001`.
+181. **Anular una devolución** (con motivo y contraseña reciente) revierte stock, crédito o reintegro. Con nota de crédito no se anula (ya es un comprobante fiscal; se corregiría con una nota de débito, fuera de esta etapa). El pedido de cambio no se toca.
+182. El **recargo del Círculo** no se devuelve en la nota de crédito parcial (`TODO(confirmar)` 15.5).
+
+### Inicio y avisos
+183. **`GET /dashboard`** sin permiso específico: cada rol ve lo que puede atender (lo filtra el servicio). Indicadores, "Para atender" ordenado por gravedad (urgente, importante, para revisar), próximas 3 tandas y caja de hoy. Las facturas pendientes de cargar en ARCA no aparecen (9.4).
+184. **Avisos en la app**: `notify()` ahora también guarda el aviso en `notifications` para los roles de la columna "en la app" de Configuración → Avisos, con enlace a la sección. Aparecen en "Para atender" 14 días; cada usuario los descarta ("Listo"); se borran solos a los 60 días. Se sumó el aviso de cuenta bloqueada por intentos fallidos.
+185. **"Cuentas vencidas"** usa el cálculo de vencidos existente con el plazo general (`TODO(confirmar)` 15.7).
+
+### Tiempo real
+186. **Presencia** en memoria en el gateway (un solo proceso de API): sockets por usuario; se avisa a todos al conectarse o desconectarse alguien. El menú lateral (y "Más" en celular) muestra "También conectados". Al reconectar se refrescan todas las pantallas (ya estaba).
+187. **Inicio se invalida con cualquier cambio** que llega por socket (solo se vuelve a pedir si está abierto).
+188. **Criterio de los 2 segundos** medido en un test de integración (socket) y en un E2E con dos navegadores (confirmar en uno, la tarjeta cambia de columna en el otro).
+
+### Historial de consumo
+189. Pedidos **entregados** y ventas de mostrador del cliente, con lo devuelto descontado (montos con IVA). El período anterior es el de igual largo inmediatamente antes. Gráfico de barras en SVG propio (sin librería). "Repetir" usa el flujo existente; las ventas de mostrador no se repiten.
+
+### Despliegue (18)
+190. **Una imagen de API** que corre con `@swc-node/register` (el mismo runtime que desarrollo y tests; compila al arrancar, ~2 s) en lugar de un paso de build; `@swc/core` y `@swc-node/register` pasan a dependencias. **Una imagen web** = Caddy con el build de Vite y el Caddyfile (HSTS, CSP, compresión, caché de `/assets` por un año).
+191. **Homologación preparada pero no desplegada**: falta el VPS y el dominio. Se probó el compose completo localmente con `DOMAIN=localhost`. Despliegue por tag `v*` con GitHub Actions → GHCR → SSH → `deploy.sh` (bootstrap con el usuario `migrations`, chequeo de `/health` y vuelta a la versión anterior si falla). Guía en `docs/despliegue.md`.
+192. **Una sola lista de modelos** (`src/models.ts`) para la API y los comandos de consola: antes `bootstrap` no creaba los índices de los modelos de la Etapa 8 (por ejemplo, el único de `providerMessageId`), y en producción `autoIndex` está apagado.
+
+### Archivo del Círculo (muestra del negocio)
+193. **Formato real del archivo de liquidación** (reemplaza el de ejemplo; cierra el `TODO(confirmar)` 15.5 del formato): ancho fijo de 59 caracteres, CRLF, sin cabecera ni total, una línea por cuota del período, ordenado por letra, fecha y número. Columnas: matrícula (5 dígitos, ceros a la izquierda; error si tiene más de 5 o ninguno), fecha de la cuota `dd/mm/aaaa` (la de la compra, corrida un mes por cuota; si el mes no tiene ese día, el último), `FAC  `, letra, punto de venta (4), número (8), fecha de generación del archivo, importe con punto decimal alineado a la derecha (11). Las notas de crédito no van. Verificado regenerando la muestra de 109 líneas, idéntica byte por byte.
+194. **El agente arma y manda presupuestos** (herramienta `crear_presupuesto`, pedido del responsable): con los SKU de `buscar_productos`, el precio vigente y la validez de Configuración; se envía en PDF por la misma conversación y queda "enviado". Lo puede pedir **cualquier número**: si no es de un cliente, el presupuesto va a consumidor final con el contacto de WhatsApp (nombre y teléfono) y, al pasarlo a pedido, se elige el cliente. No reserva stock. Una configuración del agente guardada antes de existir la herramienta la toma como habilitada.
+
+### Dependencias
+195. **Mongoose 9 (driver de MongoDB 7.9)**: `pnpm audit` del CI marcó avisos del driver 6.x (uno crítico, solo corregido en 7.8+). Se pasa a Mongoose 9.13.5 y Agenda 6.2.9 / `@agendajs/mongo-backend` 4.0.6, respetando la antigüedad mínima de publicación de pnpm (sin excepciones). Los tipos de Mongoose 9 son más estrictos: los modelos declaran `createdBy`/`updatedBy` y `op()` conserva los literales de los filtros.

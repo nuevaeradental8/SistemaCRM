@@ -55,7 +55,7 @@ export async function postLedger(conn: Connection, session: ClientSession, p: Le
       ...(check && { $expr: op({ $lte: [{ $add: ['$balanceCents', delta] }, '$creditLimitCents'] }) }),
     },
     { $inc: { balanceCents: delta } },
-    { new: true, session, projection: { balanceCents: 1, creditLimitCents: 1 } },
+    { returnDocument: 'after', session, projection: { balanceCents: 1, creditLimitCents: 1 } },
   ).lean<Pick<CustomerDoc, 'balanceCents' | 'creditLimitCents'>>();
 
   if (!updated) {
@@ -98,7 +98,7 @@ export function creditExceeded(x: { balance: number; total: number; limit: numbe
  */
 export async function idempotent<T>(conn: Connection, userId: string, key: string | undefined, fn: (session: ClientSession) => Promise<T>): Promise<T> {
   if (key !== undefined && !/^[\w-]{8,100}$/.test(key)) throw new AppError('VALIDATION_ERROR', 400, 'Idempotency-Key inválida');
-  const Keys = conn.model('IdempotencyKey') as Model<{ _id: string; response: T }>;
+  const Keys = conn.model('IdempotencyKey') as unknown as Model<{ _id: string; response: unknown }>;
   const id = key ? `${userId}:${key}` : null;
   const stored = async (): Promise<T | null> => (id ? (((await Keys.findById(id).lean()) as { response: T } | null)?.response ?? null) : null);
   const previous = await stored();

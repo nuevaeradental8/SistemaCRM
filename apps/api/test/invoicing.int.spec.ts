@@ -193,10 +193,14 @@ describe('Círculo y descuento', () => {
     expect(st.items).toEqual(expect.arrayContaining([expect.objectContaining({ license: 'MP 4512', n: 1, of: 3, amountCents: 76_956 })]));
     const file = await api(ventas.token).get(`/circulo/settlement/file?period=${period}`);
     expect(file.status).toBe(200);
-    const lines = file.text.split('\n');
-    expect(lines[0]).toMatch(/^H/);
-    expect(lines.some((l) => l.startsWith('D4512') && l.includes('20301128747') && l.includes('01/03') && l.endsWith('000000076956'))).toBe(true);
-    expect(lines.at(-1)).toMatch(/^T/);
+    // Formato de la muestra del Círculo: 59 caracteres por línea, CRLF, sin cabecera ni total.
+    expect(file.text.endsWith('\r\n')).toBe(true);
+    const lines = file.text.split('\r\n').filter(Boolean);
+    expect(lines.every((l) => l.length === 59)).toBe(true);
+    const today = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
+    const mine = lines.find((l) => l.startsWith('04512'))!;
+    expect([mine.slice(0, 5), mine.slice(15, 34), mine.slice(34, 38), mine.slice(38, 48), mine.slice(48)]).toEqual(['04512', `FAC  B0003 ${String(inv.number).padStart(8, '0')}`, '    ', today, '     769.56']);
+    expect(mine.slice(5, 15)).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
     expect((await api(ventas.token).get('/circulo/settlement?period=2026-13')).status).toBe(400);
   });
 });
@@ -297,5 +301,24 @@ describe('Configuración → ARCA', () => {
   it('el punto de venta manual tiene que ser distinto del de webservice', async () => {
     await reauth(t, admin.token);
     expect((await api(admin.token).patch('/settings/arca', { ...ARCA, manualPointOfSale: 3 })).status).toBe(400);
+  });
+});
+
+describe('archivo del Círculo (formato de la muestra)', () => {
+  it('reproduce el ancho fijo de la muestra y corre la fecha un mes por cuota', async () => {
+    const { CIRCULO_FORMATS, addMonthsClamped } = await import('../src/modules/invoicing/invoices');
+    const out = CIRCULO_FORMATS.v1(
+      [
+        { license: 'MP 91112', letter: 'B', pointOfSale: 1, number: 35919, date: '2026-11-03', amountCents: 9_216_634 },
+        { license: '91112', letter: 'A', pointOfSale: 1, number: 1601, date: '2026-11-10', amountCents: 2_798_488 },
+      ],
+      '2026-11-30',
+    );
+    // Mismas líneas que la muestra del Círculo (A primero, después B por fecha).
+    expect(out).toBe('9111210/11/2026FAC  A0001 00001601    30/11/2026   27984.88\r\n9111203/11/2026FAC  B0001 00035919    30/11/2026   92166.34\r\n');
+    expect(CIRCULO_FORMATS.v1([{ license: 'MP 4512', letter: 'B', pointOfSale: 3, number: 7, date: '2026-01-31', amountCents: 500 }], '2026-02-28')).toBe('0451231/01/2026FAC  B0003 00000007    28/02/2026       5.00\r\n');
+    expect(addMonthsClamped('2026-01-31', 1)).toBe('2026-02-28');
+    expect(addMonthsClamped('2026-11-15', 2)).toBe('2027-01-15');
+    expect(() => CIRCULO_FORMATS.v1([{ license: 'MP 123456', letter: 'B', pointOfSale: 1, number: 1, date: '2026-01-01', amountCents: 1 }], '2026-01-31')).toThrow(/matrícula/);
   });
 });

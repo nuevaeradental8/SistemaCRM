@@ -89,6 +89,7 @@ export const DEFAULT_SETTINGS = {
       consultar_pedido: true,
       proximas_tandas: true,
       crear_pedido: true,
+      crear_presupuesto: true,
       registrar_comprobante_transferencia: true,
       avisar_cuando_ingrese: true,
       derivar_a_humano: true,
@@ -106,7 +107,7 @@ export const DEFAULT_SETTINGS = {
   circulo: {
     surcharges: { '1': 0, '3': 600, '6': 1400 }, // TODO(confirmar) 15.5: recargos reales (bps)
     closingDay: 25, // TODO(confirmar) 15.5: día de cierre del período
-    fileFormat: 'v1' as const, // TODO(confirmar) 15.5: formato del archivo de liquidación
+    fileFormat: 'v1' as const, // formato de la muestra del Círculo (decisión 193)
   },
   notifications: {
     rules: [
@@ -180,7 +181,6 @@ export const DEFAULT_TO_CONFIRM = [
   'retention.textMonths',
   'circulo.surcharges',
   'circulo.closingDay',
-  'circulo.fileFormat',
   'credit.defaultTermDays',
   'limits.maxDiscountPct',
   'delivery.slots',
