@@ -12,3 +12,4 @@ uploads/
 playwright-report/
 test-results/
 apps/web/dev-dist/
+rclone.conf

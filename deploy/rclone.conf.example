@@ -1,0 +1,17 @@
+# Copiar a /opt/ned/rclone.conf y completar (nunca se commitea). Ejemplo con Backblaze B2 (TODO(confirmar) 19.4).
+# La clave de aplicación tiene que poder listar y escribir pero NO borrar (B2: sin deleteFiles; S3/R2: sin
+# s3:DeleteObject) y el bucket con bloqueo de objetos o versiones + reglas de vencimiento por carpeta (19.4).
+
+[ned]
+type = b2
+account = <keyID>
+key = <applicationKey>
+hard_delete = false
+
+# Archivos de uploads: cifrados con nombres ocultos. Las contraseñas salen de `rclone obscure <clave>`;
+# guardá las claves reales junto a la clave privada de age (sin ellas no se recuperan los archivos).
+[nedfiles]
+type = crypt
+remote = ned:ned-backups/archivos
+password = <rclone obscure ...>
+password2 = <rclone obscure ...>

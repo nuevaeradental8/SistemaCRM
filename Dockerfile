@@ -1,6 +1,7 @@
 # Imágenes de producción (sección 18.2). Dos destinos:
 #   docker build --target api -t ned-api .   → API NestJS (también corre la cola de Agenda)
 #   docker build --target web -t ned-web .   → Caddy con el build de la web (HTTPS y proxy a la API)
+#   docker build --target backup -t ned-backup . → contenedor de respaldos (API + mongodump, age y rclone, sección 19)
 
 FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
@@ -31,6 +32,19 @@ EXPOSE 3000
 CMD ["node", "-r", "@swc-node/register", "src/main.ts"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# --- Respaldos (19.1): el mismo código que la API más las herramientas. Solo este contenedor las tiene. ---
+FROM api AS backup
+USER root
+# mongodump/mongorestore de la imagen oficial de Mongo 7 (la misma versión que la base, amd64 y arm64).
+COPY --from=mongo:7 /usr/bin/mongodump /usr/bin/mongorestore /usr/bin/
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates libgssapi-krb5-2 age rclone \
+  && rm -rf /var/lib/apt/lists/* \
+  && mkdir -p /backups && chown node:node /backups
+USER node
+HEALTHCHECK NONE
+CMD ["node", "-r", "@swc-node/register", "src/cli/backup-worker.ts"]
 
 # --- Web ---
 FROM base AS web-build

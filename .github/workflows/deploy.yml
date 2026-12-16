@@ -1,18 +1,26 @@
 # 18.4: en cada tag v* → tests → imágenes a GitHub Container Registry → SSH al VPS → deploy.sh
 # (pull, up, bootstrap, chequeo de /health y vuelta atrás si falla).
-# Secretos del entorno "homologacion" (Settings → Environments): DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY y,
-# opcional, DEPLOY_PORT. Producción se suma en la Etapa 10 con su propio entorno y aprobación manual.
+# Secretos de cada entorno (Settings → Environments): DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY y, opcional, DEPLOY_PORT.
+# - Tag v* → homologación (/opt/ned-homologacion).
+# - Producción: Actions → Deploy → Run workflow con el tag ya probado en homologación. El entorno "produccion"
+#   pide aprobación (Required reviewers) y antes de desplegar se hace una copia de seguridad (19.2).
 name: Deploy
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Versión a pasar a producción (ya probada en homologación), p. ej. v1.4.0'
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   test:
+    if: github.event_name == 'push'
     uses: ./.github/workflows/ci.yml
 
   images:
@@ -23,7 +31,7 @@ jobs:
       packages: write
     strategy:
       matrix:
-        target: [api, web]
+        target: [api, web, backup]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -54,4 +62,25 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
-          script: cd /opt/ned && ./deploy.sh ${{ github.ref_name }}
+          script: cd /opt/ned-homologacion && ./deploy.sh ${{ github.ref_name }}
+
+  produccion:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: produccion
+    steps:
+      - uses: appleboy/ssh-action@v1
+        env:
+          TAG: ${{ inputs.tag }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          envs: TAG
+          script: |
+            set -e
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag inválido: $TAG"; exit 1; }
+            cd /opt/ned
+            ./backup-now.sh "Antes de desplegar $TAG"
+            ./deploy.sh "$TAG"
