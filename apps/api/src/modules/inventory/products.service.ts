@@ -15,6 +15,7 @@ import { op } from '../../common/db';
 import { AppError, notFound } from '../../common/errors';
 import { withTransaction } from '../../common/transaction';
 import { AuditService, type Actor } from '../audit/audit.service';
+import { BackupsService } from '../system/backups';
 import { FilesService } from '../files/files.service';
 import { CatalogService } from './catalog';
 import type { DistributorDoc, ProductDoc, VariantDoc } from './models';
@@ -50,6 +51,7 @@ export class ProductsService {
     private readonly audit: AuditService,
     private readonly catalog: CatalogService,
     private readonly files: FilesService,
+    private readonly backups: BackupsService,
   ) {}
 
   // ---------- Consultas ----------
@@ -395,6 +397,7 @@ export class ProductsService {
         count: rows.filter((r) => !r.excluded && r.toCents !== r.p.priceCents).length,
       };
     }
+    await this.backups.beforeRiskyOp('Antes del cambio masivo de precios', actor);
     return withTransaction(this.conn, async (session) => {
       const rows = (await compute(session)).filter((r) => !r.excluded && r.toCents !== r.p.priceCents);
       if (!rows.length) return { count: 0 };

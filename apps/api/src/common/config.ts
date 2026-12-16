@@ -44,6 +44,12 @@ const schema = z.object({
   META_GRAPH_URL: z.string().url().default('https://graph.facebook.com/v23.0'),
   // Webhooks salientes: solo los tests permiten URLs locales (protección SSRF, 16.6).
   WEBHOOKS_ALLOW_PRIVATE: z.enum(['true', 'false']).default('false'),
+  // Respaldos (19): el contenedor `backup` los hace; la API los pide, los lista y baja los locales (solo lectura).
+  // `false` (desarrollo y tests): no hay contenedor; las copias antes de operaciones riesgosas se saltean.
+  BACKUP_ENABLED: z.enum(['true', 'false']).default('false'),
+  BACKUP_DIR: z.string().default('./backups'),
+  // Versión instalada (tag de la imagen), para Datos y sistema → Estado del sistema.
+  APP_VERSION: z.string().default('dev'),
   JOBS_PROCESS_EVERY_MS: z.coerce.number().int().min(0).default(3_000),
 });
 

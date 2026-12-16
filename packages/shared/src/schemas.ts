@@ -1,4 +1,5 @@
 import { arcaSettingsSchema, circuloSettingsSchema } from './invoices';
+import { backupSettingsSchema } from './system';
 import { agentSettingsSchema, aiSettingsSchema, retentionSchema, whatsappSettingsSchema } from './whatsapp';
 import { z } from 'zod';
 import { creditSettingsSchema, IVA_CONDITIONS, limitsSettingsSchema, salesSettingsSchema } from './customers';
@@ -116,6 +117,7 @@ export const NOTIFICATION_EVENTS = [
   ['arca.cae_error', 'Error de CAE'],
   ['arca.cert_expiring', 'Certificado de ARCA por vencer'],
   ['backup.failed', 'Respaldo fallido'],
+  ['system.disk_full', 'Disco del servidor por encima del 80 %'],
   ['ai.key_error', 'Clave de IA con error'],
   ['ai.budget', 'Consumo de IA cerca del tope'],
   ['security.account_locked', 'Cuenta bloqueada por intentos fallidos'],
@@ -165,6 +167,7 @@ export const SETTINGS_SECTIONS = {
   retention: retentionSchema,
   notifications: notificationsSchema,
   security: securitySchema,
+  backup: backupSettingsSchema,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 /** Secciones que piden reconfirmar la contraseña (🔒 en 7.11). */

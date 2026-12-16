@@ -7,6 +7,8 @@ export const ERROR_CODES = [
   'INVALID_STATE_TRANSITION',
   'VERSION_CONFLICT',
   'ARCA_ERROR',
+  'BACKUP_IN_PROGRESS',
+  'BACKUP_FAILED',
   // generales y seguridad
   'VALIDATION_ERROR',
   'UNAUTHORIZED',
