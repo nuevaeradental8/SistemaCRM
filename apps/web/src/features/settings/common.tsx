@@ -1,4 +1,4 @@
-import type { AgentSettings, AiModelConfig, AiUse, RetentionSettings, TemplateKind } from '@ned/shared';
+import type { AgentSettings, AiModelConfig, AiUse, RetentionSettings, TemplateKind, BackupSettings } from '@ned/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, Modal, useToast } from '../../components/ui';
@@ -28,11 +28,12 @@ export interface Settings {
   credit: { defaultTermDays: number; defaultLimitCents: number; overLimitPolicy: 'autorizar' | 'bloquear'; overdueGraceDays: number };
   limits: { maxDiscountPct: number };
   delivery: DeliverySettings;
+  backup: BackupSettings;
   counters: Record<'quote' | 'return' | 'po' | 'remito', number>;
   devices: { id: string; name: string; registeredAt: string; registeredBy: string }[];
 }
 
-export type SectionKey = 'sales' | 'credit' | 'limits' | 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'arca' | 'circulo' | 'ai' | 'agent' | 'whatsapp' | 'retention' | 'notifications' | 'security' | 'delivery';
+export type SectionKey = 'sales' | 'credit' | 'limits' | 'inventory' | 'business' | 'bank' | 'documents' | 'quotes' | 'remito' | 'arca' | 'circulo' | 'ai' | 'agent' | 'whatsapp' | 'retention' | 'notifications' | 'security' | 'delivery' | 'backup';
 
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<UserRow[]>('/users') });

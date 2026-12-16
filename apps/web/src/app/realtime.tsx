@@ -19,6 +19,8 @@ export const useSync = () => useContext(Ctx);
 const QUERIES_BY_ENTITY: Record<string, string[][]> = {
   settings: [['settings'], ['settings-public'], ['settings-history'], ['devices'], ['catalog-lists']],
   user: [['users']],
+  backup: [['backups'], ['system-status']],
+  import: [['imports'], ['import-control']],
   product: [['products'], ['price-lookup'], ['distributors'], ['catalog-lists'], ['replenishment']],
   distributor: [['distributors'], ['products']],
   stockMovement: [['stockMovement']],

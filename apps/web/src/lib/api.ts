@@ -95,7 +95,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}, retried
   throw err;
 }
 
-/** Descarga un PDF de la API (remito, presupuesto, vista previa) con la sesión actual. */
+/** Descarga un archivo de la API (PDF, CSV, copia de seguridad) con la sesión actual; reconfirma si hace falta. */
 export async function downloadPdf(path: string, body?: unknown): Promise<void> {
   const go = () =>
     fetch(`/api/v1${path}`, {
@@ -108,12 +108,13 @@ export async function downloadPdf(path: string, body?: unknown): Promise<void> {
   try {
     res = await go();
     if (res.status === 401 && (await refreshSession())) res = await go();
+    if (res.status === 403 && (await res.clone().json().catch(() => ({})) as { code?: string }).code === 'REAUTH_REQUIRED' && (await hooks.requestReauth())) res = await go();
   } catch {
     throw new ApiError('NETWORK', 'No hay conexión con el servidor. Revisá internet y probá de nuevo.', 0);
   }
   if (!res.ok) {
     const b = (await res.json().catch(() => ({}))) as { code?: ErrorCode; message?: string };
-    throw new ApiError(b.code ?? 'INTERNAL_ERROR', b.message ?? 'No se pudo generar el PDF.', res.status);
+    throw new ApiError(b.code ?? 'INTERNAL_ERROR', b.message ?? 'No se pudo descargar el archivo.', res.status);
   }
   const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'documento.pdf';
   const url = URL.createObjectURL(await res.blob());

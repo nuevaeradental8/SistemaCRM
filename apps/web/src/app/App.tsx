@@ -32,6 +32,7 @@ const ReplenishmentPage = lazy(() => import('../features/purchasing/Replenishmen
 const AgentSettingsPage = lazy(() => import('../features/settings/AgentPage').then((m) => ({ default: m.AgentPage })));
 const RemitosPage = lazy(() => import('../features/billing/RemitosPage').then((m) => ({ default: m.RemitosPage })));
 const WhatsappPage = lazy(() => import('../features/whatsapp/WhatsappPage').then((m) => ({ default: m.WhatsappPage })));
+const DataPage = lazy(() => import('../features/settings/DataPage').then((m) => ({ default: m.DataPage })));
 const AuditPage = lazy(() => import('../features/settings/AuditPage').then((m) => ({ default: m.AuditPage })));
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -106,6 +107,7 @@ export function App() {
                     <Route path="/configuracion/inventario" element={<RequirePermission perm="settings.manage"><InventorySettingsPage /></RequirePermission>} />
                     <Route path="/configuracion/avisos" element={<RequirePermission perm="settings.manage"><NotificationsPage /></RequirePermission>} />
                     <Route path="/configuracion/auditoria" element={<RequirePermission perm="audit.view"><AuditPage /></RequirePermission>} />
+                    <Route path="/configuracion/datos" element={<RequirePermission perm="settings.manage"><DataPage /></RequirePermission>} />
                   </Route>
                   <Route path="*" element={<Navigate to="/inicio" replace />} />
                 </Routes>
