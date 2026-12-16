@@ -5,8 +5,14 @@ const audit = {
   updatedBy: { type: Schema.Types.ObjectId, default: null },
 };
 
+/** Campos de `audit` (quién creó y modificó). */
+interface Audited {
+  createdBy?: Types.ObjectId | null;
+  updatedBy?: Types.ObjectId | null;
+}
+
 // 5.7
-export interface CustomerDoc {
+export interface CustomerDoc extends Audited {
   _id: Types.ObjectId;
   code: string;
   name: string;

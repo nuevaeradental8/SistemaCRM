@@ -5,6 +5,12 @@ const audit = {
   updatedBy: { type: Schema.Types.ObjectId, default: null },
 };
 
+/** Campos de `audit` (quién creó y modificó). */
+interface Audited {
+  createdBy?: Types.ObjectId | null;
+  updatedBy?: Types.ObjectId | null;
+}
+
 // 5.8 LineItem: renglón embebido con el precio fijado al cargarlo.
 export interface LineItemDoc {
   productId: Types.ObjectId;
@@ -56,7 +62,7 @@ export interface EventDoc {
 const eventSchema = new Schema<EventDoc>({ at: Date, userId: Schema.Types.ObjectId, type: String, data: Schema.Types.Mixed }, { _id: false });
 
 // 5.9
-export interface OrderDoc {
+export interface OrderDoc extends Audited {
   _id: Types.ObjectId;
   number: string;
   customerId: Types.ObjectId;
@@ -152,7 +158,7 @@ orderSchema.index({ 'delivery.runId': 1 });
 orderSchema.index({ source: 1, createdAt: -1 });
 
 // 5.8
-export interface QuoteDoc {
+export interface QuoteDoc extends Audited {
   _id: Types.ObjectId;
   number: string;
   customerId: Types.ObjectId;
@@ -208,7 +214,7 @@ quoteSchema.index({ customerId: 1, createdAt: -1 });
 quoteSchema.index({ status: 1, validUntil: 1 });
 
 // 5.10. `date` es el día en hora Argentina ('YYYY-MM-DD'): así no se corre de día por la zona horaria.
-export interface DeliveryRunDoc {
+export interface DeliveryRunDoc extends Audited {
   _id: Types.ObjectId;
   date: string;
   windowFrom: string;

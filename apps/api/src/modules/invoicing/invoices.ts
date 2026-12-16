@@ -207,7 +207,7 @@ export class InvoicesService implements OnModuleInit {
       totals,
       payment: { method: d.payment.method, installments, installmentCents: installmentsOf(totals.totalCents, installments)[0]!, surchargeBps: d.surchargeBps },
       receptor: { ...receptorDoc(d.receptorDocument), condIvaId: IVA_CONDITION_ID[d.customer.ivaCondition] ?? 5 },
-      arca: { status: manual ? 'pendiente_manual' : 'pendiente', source: manual ? 'manual' : 'webservice', env: s.arca.env, cae: null, caeExpiry: null, cbteDate: null, requestedAt: null, attempts: 0, attemptNumber: null, observations: [] },
+      arca: { status: manual ? ('pendiente_manual' as const) : ('pendiente' as const), source: manual ? ('manual' as const) : ('webservice' as const), env: s.arca.env, cae: null, caeExpiry: null, cbteDate: null, requestedAt: null, attempts: 0, attemptNumber: null, observations: [] },
       associatedInvoiceId: d.associatedInvoiceId ?? null,
       returnId: d.returnId ?? null,
       issuedAt: new Date(),

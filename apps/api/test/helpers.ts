@@ -96,7 +96,7 @@ export interface UserOpts {
 
 export async function createUser(t: TestApp, opts: UserOpts = {}) {
   const { hashSecret } = await import('../src/modules/auth/password');
-  const users = t.conn.model('User') as Model<{ _id: unknown }>;
+  const users = t.conn.model('User') as unknown as Model<Record<string, unknown> & { _id: unknown }>;
   const role = opts.role ?? 'admin';
   const email = opts.email ?? `${role}-${randomBytes(3).toString('hex')}@test.local`;
   const u = await users.create({

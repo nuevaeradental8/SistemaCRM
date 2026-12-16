@@ -95,8 +95,10 @@ test('Cobranzas y ajustes: clientes con saldo, cobros recibidos e historial', as
   await expectNoHorizontalScroll(page);
   await page.goto('/facturacion/manual');
   await expect(page.locator('main')).toContainText('Bonificación por volumen');
-  // Ventas no anula.
-  await expect(page.getByRole('button', { name: /^Anular/ })).toHaveCount(0);
+  // Ventas no anula ajustes (las devoluciones de la misma página sí, con returns.create).
+  const history = page.locator('section', { has: page.getByRole('heading', { name: 'Historial de ajustes' }) });
+  await expect(history).toContainText('Bonificación por volumen');
+  await expect(history.getByRole('button', { name: /^Anular/ })).toHaveCount(0);
   await expectNoHorizontalScroll(page);
 });
 

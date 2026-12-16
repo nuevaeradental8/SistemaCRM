@@ -56,7 +56,7 @@ const sign = (id: string, exp: number) => hmac(Buffer.from(config().FILE_URL_SIG
 
 @Injectable()
 export class FilesService {
-  constructor(@InjectModel('File') private readonly files: Model<{ _id: string; kind: FileKind; size: number; purpose: string }>) {}
+  constructor(@InjectModel('File') private readonly files: Model<{ _id: string; kind: FileKind; size: number; purpose: string; createdBy: string | null }>) {}
 
   private dir() {
     return resolve(config().UPLOADS_DIR);

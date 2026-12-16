@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { HUMAN_ROLES } from '@ned/shared';
 import jwt from 'jsonwebtoken';
-import { isValidObjectId, type Connection, type Model } from 'mongoose';
+import { isValidObjectId, type Types, type Connection, type Model } from 'mongoose';
 import type { AuthContext } from '../../common/auth-context';
 import { config } from '../../common/config';
 import { randomToken, safeEqual, sha256 } from '../../common/crypto';
@@ -369,7 +369,7 @@ export class AuthService {
   async acceptInvitation(token: string, password: string, name: string | undefined, meta: RequestMeta): Promise<Required<Tokens>> {
     const inv = await this.invitations
       .findOne({ tokenHash: sha256(token), acceptedAt: null, expiresAt: op({ $gt: new Date() }) })
-      .lean<{ _id: unknown; email: string; name: string; role: UserDoc['role']; invitedBy: unknown }>();
+      .lean<{ _id: unknown; email: string; name: string; role: UserDoc['role']; invitedBy: Types.ObjectId }>();
     if (!inv) throw new AppError('INVALID_TOKEN', 400, 'La invitación no es válida o ya venció. Pedile una nueva al administrador.');
     assertStrongPassword(password, [inv.email.split('@')[0]!, name ?? inv.name]);
     const passwordHash = await hashSecret(password);

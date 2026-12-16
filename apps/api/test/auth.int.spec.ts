@@ -20,7 +20,7 @@ let resetLimits: () => void;
 
 beforeAll(async () => {
   t = await createTestApp();
-  users = t.conn.model('User');
+  users = t.conn.model('User') as unknown as typeof users;
   ({ resetAllLimits: resetLimits } = await import('../src/common/rate-limit'));
 });
 afterAll(() => t.close());

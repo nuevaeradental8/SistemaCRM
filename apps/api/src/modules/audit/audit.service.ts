@@ -38,7 +38,7 @@ auditSchema.index({ entity: 1, entityId: 1, at: -1 });
 export const auditDbName = (conn: Connection) => `${conn.name}_audit`;
 export const auditModel = (conn: Connection): Model<AuditEntry> => {
   const db = conn.useDb(auditDbName(conn), { useCache: true });
-  return db.models.AuditLog ?? db.model('AuditLog', auditSchema, 'auditLog');
+  return (db.models.AuditLog as Model<AuditEntry> | undefined) ?? (db.model('AuditLog', auditSchema, 'auditLog') as unknown as Model<AuditEntry>);
 };
 
 export interface Actor {
