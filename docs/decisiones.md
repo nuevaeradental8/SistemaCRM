@@ -309,3 +309,6 @@ Decisiones que no están en la especificación o que la interpretan. Cada una di
 
 ### Producción (18)
 208. **Homologación y producción son dos proyectos de Compose** (`/opt/ned-homologacion` y `/opt/ned`, `COMPOSE_PROJECT_NAME`), con su `.env`, sus volúmenes y sus credenciales de respaldo. Tag `v*` → homologación; producción por `workflow_dispatch` con el tag ya probado, entorno `produccion` con aprobación manual y copia de seguridad antes. `deploy/harden.sh` arma el VPS (usuario, SSH solo con clave, ufw, fail2ban, actualizaciones automáticas y Docker). Sentry queda afuera (los errores quedan en los logs y en la auditoría).
+
+### Apariencia
+209. **Tamaño de la letra por usuario** (pedido del responsable, no está en la especificación): Chica, Normal, Grande y Muy grande en "Usuario y apariencia", junto al color y el tema; se guarda en el usuario (`uiFontSize`) y vale en todas sus computadoras. Escala **toda** la interfaz con `zoom` en la raíz (0,9 / 1,15 / 1,3), porque las medidas del CSS están en px; probado en 375 px con "Muy grande" sin scroll horizontal.

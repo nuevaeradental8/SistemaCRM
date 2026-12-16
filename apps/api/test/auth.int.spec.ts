@@ -376,5 +376,10 @@ describe('preferencias', () => {
     expect((await t.http().patch('/api/v1/me/preferences').set(bearer(u.token)).send({ uiAccent: 'bordo', uiTheme: 'dark' })).status).toBe(200);
     expect((await t.http().get('/api/v1/me').set(bearer(u.token))).body).toMatchObject({ uiAccent: 'bordo', uiTheme: 'dark' });
     expect((await t.http().patch('/api/v1/me/preferences').set(bearer(u.token)).send({ uiAccent: 'fucsia' })).status).toBe(400);
+    // Tamaño de la letra
+    expect((await t.http().get('/api/v1/me').set(bearer(u.token))).body.uiFontSize).toBe('normal');
+    expect((await t.http().patch('/api/v1/me/preferences').set(bearer(u.token)).send({ uiFontSize: 'muy_grande' })).status).toBe(200);
+    expect((await t.http().get('/api/v1/me').set(bearer(u.token))).body.uiFontSize).toBe('muy_grande');
+    expect((await t.http().patch('/api/v1/me/preferences').set(bearer(u.token)).send({ uiFontSize: 'enorme' })).status).toBe(400);
   });
 });

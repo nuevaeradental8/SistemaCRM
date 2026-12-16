@@ -16,6 +16,9 @@ export const UI_ACCENTS = ['petroleo', 'azul', 'violeta', 'verde', 'bordo'] as c
 export const UI_THEMES = ['system', 'light', 'dark'] as const;
 export type UiAccent = (typeof UI_ACCENTS)[number];
 export type UiTheme = (typeof UI_THEMES)[number];
+/** Tamaño de la letra (escala toda la interfaz). */
+export const UI_FONT_SIZES = ['chica', 'normal', 'grande', 'muy_grande'] as const;
+export type UiFontSize = (typeof UI_FONT_SIZES)[number];
 
 export const emailSchema = z.string().trim().toLowerCase().email('Email inválido').max(254);
 /** Política 16.1: mínimo 10 caracteres, sin reglas de composición. La lista de filtradas se chequea en el backend. */
@@ -41,7 +44,7 @@ export const setPinSchema = z.object({ pin: pinSchema }).strict();
 
 // --- Cuenta propia ---
 export const preferencesSchema = z
-  .object({ uiAccent: z.enum(UI_ACCENTS).optional(), uiTheme: z.enum(UI_THEMES).optional() })
+  .object({ uiAccent: z.enum(UI_ACCENTS).optional(), uiTheme: z.enum(UI_THEMES).optional(), uiFontSize: z.enum(UI_FONT_SIZES).optional() })
   .strict();
 
 // --- Usuarios ---

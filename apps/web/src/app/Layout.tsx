@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { ROLE_LABELS, UI_ACCENTS, type UiAccent, type UiTheme } from '@ned/shared';
+import { ROLE_LABELS, UI_ACCENTS, type UiAccent, type UiFontSize, type UiTheme } from '@ned/shared';
 import { Icon, Logo, type IconName } from '../components/icons';
 import { Modal, Sheet, useToast, errorText } from '../components/ui';
 import { api } from '../lib/api';
@@ -245,14 +245,14 @@ function UserDialog({ onClose }: { onClose: () => void }) {
   const { me, reloadMe, logout, lock } = useAuth();
   const toast = useToast();
   if (!me) return null;
-  const save = async (p: { uiAccent?: UiAccent; uiTheme?: UiTheme }) => {
-    applyAppearance(p.uiAccent ?? me.uiAccent, p.uiTheme ?? me.uiTheme); // se ve al instante
+  const save = async (p: { uiAccent?: UiAccent; uiTheme?: UiTheme; uiFontSize?: UiFontSize }) => {
+    applyAppearance(p.uiAccent ?? me.uiAccent, p.uiTheme ?? me.uiTheme, p.uiFontSize ?? me.uiFontSize); // se ve al instante
     try {
       await api('/me/preferences', { method: 'PATCH', body: p });
       await reloadMe();
     } catch (e) {
       toast(errorText(e), true);
-      applyAppearance(me.uiAccent, me.uiTheme);
+      applyAppearance(me.uiAccent, me.uiTheme, me.uiFontSize);
     }
   };
   return (
@@ -296,6 +296,23 @@ function UserDialog({ onClose }: { onClose: () => void }) {
             ] as const
           ).map(([k, l]) => (
             <button key={k} aria-pressed={me.uiTheme === k} onClick={() => void save({ uiTheme: k })}>
+              {l}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="h3s">Tamaño de la letra</div>
+        <div className="seg" role="group" aria-label="Tamaño de la letra">
+          {(
+            [
+              ['chica', 'Chica'],
+              ['normal', 'Normal'],
+              ['grande', 'Grande'],
+              ['muy_grande', 'Muy grande'],
+            ] as const
+          ).map(([k, l]) => (
+            <button key={k} aria-pressed={me.uiFontSize === k} onClick={() => void save({ uiFontSize: k })}>
               {l}
             </button>
           ))}
