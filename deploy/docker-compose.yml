@@ -2,8 +2,10 @@
 # el Caddyfile, mongo/init.js y el .env):
 #   docker compose pull && docker compose up -d
 #   docker compose run --rm api node -r @swc-node/register src/cli/bootstrap.ts    # índices y configuración
+# Homologación y producción son dos proyectos separados (carpetas /opt/ned-homologacion y /opt/ned, cada una
+# con su .env y su COMPOSE_PROJECT_NAME): no comparten volúmenes, base ni credenciales de respaldos.
 # Solo Caddy publica puertos (80 y 443). Mongo y la API quedan en la red interna (16.8).
-name: ned
+name: ${COMPOSE_PROJECT_NAME:-ned}
 
 x-logging: &logging
   driver: json-file
@@ -33,11 +35,43 @@ services:
     environment:
       NODE_ENV: production
       UPLOADS_DIR: /data/uploads
+      BACKUP_ENABLED: 'true'
+      BACKUP_DIR: /backups
+      APP_VERSION: ${TAG:-latest}
     volumes:
       - uploads:/data/uploads
+      # La API solo lee las copias locales (para "Descargar copia"); las hace el contenedor `backup`.
+      - backups:/backups:ro
     depends_on:
       mongo: { condition: service_healthy }
     mem_limit: 1g
+    logging: *logging
+
+  # Sección 19: copias programadas y a pedido (mongodump | age → rclone). Sin puertos ni acceso a la API.
+  backup:
+    image: ${BACKUP_IMAGE:-ghcr.io/nuevaeradental8/sistemacrm-backup}:${TAG:-latest}
+    build: { context: .., target: backup }
+    restart: unless-stopped
+    environment:
+      BACKUP_MONGODB_URI: mongodb://backup:${MONGO_BACKUP_PASSWORD:?Falta MONGO_BACKUP_PASSWORD en .env}@mongo:27017/?replicaSet=rs0&authSource=admin
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?Falta BACKUP_AGE_RECIPIENT (clave pública de age) en .env}
+      RCLONE_REMOTE: ${RCLONE_REMOTE:-ned:ned-backups}
+      RCLONE_FILES_REMOTE: ${RCLONE_FILES_REMOTE:-nedfiles:}
+      RCLONE_CONFIG: /config/rclone.conf
+      HEALTHCHECK_PING_URL: ${HEALTHCHECK_PING_URL:-}
+      BACKUP_DIR: /backups
+      UPLOADS_DIR: /data/uploads
+      BACKUP_CONFIG_DIR: /server-config
+      TZ: America/Argentina/Buenos_Aires
+    volumes:
+      - backups:/backups
+      - uploads:/data/uploads:ro
+      - ./rclone.conf:/config/rclone.conf:ro
+      # Lo que hace falta para reconstruir el servidor (19.1): compose, Caddyfile, scripts y .env (cifrado con age).
+      - .:/server-config:ro
+    depends_on:
+      mongo: { condition: service_healthy }
+    mem_limit: 512m
     logging: *logging
 
   mongo:
@@ -59,11 +93,12 @@ services:
       MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Falta MONGO_APP_PASSWORD en .env}
       MONGO_MIGRATIONS_PASSWORD: ${MONGO_MIGRATIONS_PASSWORD:?Falta MONGO_MIGRATIONS_PASSWORD en .env}
       MONGO_READONLY_PASSWORD: ${MONGO_READONLY_PASSWORD:?Falta MONGO_READONLY_PASSWORD en .env}
+      MONGO_BACKUP_PASSWORD: ${MONGO_BACKUP_PASSWORD:?Falta MONGO_BACKUP_PASSWORD en .env}
     # Sin `ports:` a propósito: Docker se saltea ufw en los puertos publicados (18.3).
     volumes:
       - mongo-data:/data/db
       - mongo-config:/data/configdb
-      - ./mongo/init.js:/docker-entrypoint-initdb.d/init.js:ro
+      - ./mongo:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -82,5 +117,6 @@ volumes:
   mongo-data:
   mongo-config:
   uploads:
+  backups:
   caddy-data:
   caddy-config:

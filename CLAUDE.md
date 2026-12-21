@@ -42,6 +42,7 @@ pnpm test                       # unitarios + integración (replica set en memor
 pnpm e2e                        # Playwright escritorio + celular (API en memoria + build de la web)
 pnpm --filter @ned/api test:docker   # auditLog solo inserción contra el Mongo de Docker
 pnpm --filter @ned/api test:arca     # factura real en la homologación de ARCA (necesita ARCA_TEST_* en el .env)
+pnpm test:backups                # respaldos de punta a punta con Docker y MinIO (copia, almacenamiento, restauración)
 pnpm db:down
 ```
 

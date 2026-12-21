@@ -28,7 +28,7 @@ type Filter = z.infer<typeof customerFilterSchema>;
 export type CustomerActor = Actor & { permissions: readonly Permission[] };
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const searchText = (c: Pick<CustomerDoc, 'name' | 'code' | 'cuit'> & { phone?: string }) =>
+export const customerSearchText = (c: Pick<CustomerDoc, 'name' | 'code' | 'cuit'> & { phone?: string }) =>
   normalizeSearch([c.name, c.code, c.cuit, c.phone?.replace(/\D/g, '') ?? ''].join(' '));
 
 /** 5.7: cliente de sistema "Consumidor final". Lo crea bootstrap en todos los entornos. */
@@ -183,7 +183,7 @@ export class CustomersService implements OnModuleInit {
       const code = `C${String(await nextNumber(this.conn, 'customer', session)).padStart(4, '0')}`;
       const data = this.data(input);
       const [c] = await this.model
-        .create([{ ...data, code, creditLimitCents: limit, searchText: searchText({ ...data, code }), createdBy: actor.userId, updatedBy: actor.userId }], { session })
+        .create([{ ...data, code, creditLimitCents: limit, searchText: customerSearchText({ ...data, code }), createdBy: actor.userId, updatedBy: actor.userId }], { session })
         .catch(dupPhone);
       await this.audit.record(actor, { action: 'customer.create', entity: 'customer', entityId: String(c!._id), after: { ...data, code, creditLimitCents: limit } }, session);
       return c!;
@@ -199,7 +199,7 @@ export class CustomersService implements OnModuleInit {
       }
       const before = this.view(c.toObject());
       const data = this.data(input);
-      c.set({ ...data, active: input.active, searchText: searchText({ ...data, code: c.code }), updatedBy: actor.userId ?? null });
+      c.set({ ...data, active: input.active, searchText: customerSearchText({ ...data, code: c.code }), updatedBy: actor.userId ?? null });
       if (!data.phone) c.set('phone', undefined);
       await c.save({ session }).catch(dupPhone);
       await this.audit.record(actor, { action: 'customer.update', entity: 'customer', entityId: id, before, after: { ...data, active: input.active } }, session);

@@ -9,7 +9,7 @@ PREV="$(cat .deployed-tag 2>/dev/null || echo latest)"
 
 up() {
   export TAG="$1"
-  docker compose pull api caddy
+  docker compose pull api caddy backup
   docker compose up -d --remove-orphans
 }
 

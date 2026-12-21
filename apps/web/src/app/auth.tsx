@@ -22,10 +22,12 @@ interface AuthState {
 const Ctx = createContext<AuthState | null>(null);
 export const useAuth = () => useContext(Ctx)!;
 
-/** Aplica color y tema del usuario al documento (12.2). */
-export function applyAppearance(accent: string, theme: string) {
+/** Aplica color, tema y tamaño de letra del usuario al documento (12.2). */
+export function applyAppearance(accent: string, theme: string, fontSize = 'normal') {
   const root = document.documentElement;
   root.dataset.accent = accent;
+  if (fontSize === 'normal') delete root.dataset.font;
+  else root.dataset.font = fontSize;
   if (theme === 'system') delete root.dataset.theme;
   else root.dataset.theme = theme;
 }
@@ -40,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const m = await api<Me>('/me');
     setMe(m);
     setLocked(m.locked);
-    applyAppearance(m.uiAccent, m.uiTheme);
+    applyAppearance(m.uiAccent, m.uiTheme, m.uiFontSize);
     setStatus('authed');
   }, []);
 

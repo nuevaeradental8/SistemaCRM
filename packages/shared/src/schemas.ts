@@ -1,4 +1,5 @@
 import { arcaSettingsSchema, circuloSettingsSchema } from './invoices';
+import { backupSettingsSchema } from './system';
 import { agentSettingsSchema, aiSettingsSchema, retentionSchema, whatsappSettingsSchema } from './whatsapp';
 import { z } from 'zod';
 import { creditSettingsSchema, IVA_CONDITIONS, limitsSettingsSchema, salesSettingsSchema } from './customers';
@@ -15,6 +16,9 @@ export const UI_ACCENTS = ['petroleo', 'azul', 'violeta', 'verde', 'bordo'] as c
 export const UI_THEMES = ['system', 'light', 'dark'] as const;
 export type UiAccent = (typeof UI_ACCENTS)[number];
 export type UiTheme = (typeof UI_THEMES)[number];
+/** Tamaño de la letra (escala toda la interfaz). */
+export const UI_FONT_SIZES = ['chica', 'normal', 'grande', 'muy_grande'] as const;
+export type UiFontSize = (typeof UI_FONT_SIZES)[number];
 
 export const emailSchema = z.string().trim().toLowerCase().email('Email inválido').max(254);
 /** Política 16.1: mínimo 10 caracteres, sin reglas de composición. La lista de filtradas se chequea en el backend. */
@@ -40,7 +44,7 @@ export const setPinSchema = z.object({ pin: pinSchema }).strict();
 
 // --- Cuenta propia ---
 export const preferencesSchema = z
-  .object({ uiAccent: z.enum(UI_ACCENTS).optional(), uiTheme: z.enum(UI_THEMES).optional() })
+  .object({ uiAccent: z.enum(UI_ACCENTS).optional(), uiTheme: z.enum(UI_THEMES).optional(), uiFontSize: z.enum(UI_FONT_SIZES).optional() })
   .strict();
 
 // --- Usuarios ---
@@ -116,6 +120,7 @@ export const NOTIFICATION_EVENTS = [
   ['arca.cae_error', 'Error de CAE'],
   ['arca.cert_expiring', 'Certificado de ARCA por vencer'],
   ['backup.failed', 'Respaldo fallido'],
+  ['system.disk_full', 'Disco del servidor por encima del 80 %'],
   ['ai.key_error', 'Clave de IA con error'],
   ['ai.budget', 'Consumo de IA cerca del tope'],
   ['security.account_locked', 'Cuenta bloqueada por intentos fallidos'],
@@ -165,6 +170,7 @@ export const SETTINGS_SECTIONS = {
   retention: retentionSchema,
   notifications: notificationsSchema,
   security: securitySchema,
+  backup: backupSettingsSchema,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 /** Secciones que piden reconfirmar la contraseña (🔒 en 7.11). */

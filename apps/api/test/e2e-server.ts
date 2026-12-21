@@ -36,6 +36,10 @@ async function main() {
     SMTP_URL: 'smtp://localhost:1',
     MAIL_FROM: 'E2E <e2e@localhost>',
     UPLOADS_DIR: mkdtempSync(join(tmpdir(), 'ned-e2e-')),
+    // Respaldos con un contenedor simulado (abajo): la pantalla Datos y sistema se prueba completa.
+    BACKUP_ENABLED: 'true',
+    BACKUP_DIR: mkdtempSync(join(tmpdir(), 'ned-e2e-backups-')),
+    APP_VERSION: 'e2e',
     ARCA_WSAA_URL: sim.url,
     ARCA_WSFE_URL: sim.url,
     ARCA_TIMEOUT_MS: '1500',
@@ -92,6 +96,19 @@ async function main() {
   }
   // Todos los navegadores de Playwright piden desde 127.0.0.1: el límite de login por IP (20 cada 15 min)
   // cortaría la corrida. Los límites se prueban en los tests de integración, no acá.
+  // Contenedor de respaldos simulado: hace la copia (un archivo chico) en lugar de mongodump | age | rclone.
+  const { BackupWorker } = await import('../src/modules/system/backup-worker');
+  const { writeFile } = await import('node:fs/promises');
+  const worker = new BackupWorker(conn, {
+    dumpDatabase: async (out) => {
+      await new Promise((r) => setTimeout(r, 700));
+      await writeFile(out, randomBytes(4096));
+    },
+    upload: async () => undefined,
+    backupFiles: async () => ({ sizeBytes: 1024, remote: ['archivos', 'config'] }),
+    ping: async () => undefined,
+  }, process.env.BACKUP_DIR!);
+  setInterval(() => void worker.runNext().catch(() => undefined), 300).unref();
   const { resetAllLimits } = await import('../src/common/rate-limit');
   setInterval(resetAllLimits, 2000).unref();
   await app.listen(Number(process.env.PORT));

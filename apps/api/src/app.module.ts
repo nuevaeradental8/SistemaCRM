@@ -47,6 +47,10 @@ import { AgentController, AgentService } from './modules/whatsapp/agent.service'
 import { WebhooksController, WebhooksService } from './modules/whatsapp/webhooks.service';
 import { RetentionController, RetentionService } from './modules/whatsapp/retention';
 import { FollowupsController, FollowupsService } from './modules/whatsapp/followups';
+import { BackupsController, BackupsService } from './modules/system/backups';
+import { SystemController, SystemStatusService } from './modules/system/status';
+import { ExportsController, ExportsService } from './modules/system/exports';
+import { ImportsController, ImportsService } from './modules/system/imports';
 
 /** Modelos compartidos entre módulos. */
 @Global()
@@ -109,7 +113,7 @@ class HealthController {
     MailModule,
     FilesModule,
   ],
-  controllers: [HealthController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController, ArcaController, InvoicesController, AiController, PurchasingController, WhatsappWebhookController, ConversationsController, WhatsappSettingsController, AgentController, WebhooksController, RetentionController, FollowupsController, ReturnsController, DashboardController, ConsumptionController],
+  controllers: [HealthController, BackupsController, SystemController, ExportsController, ImportsController, AuthController, MeController, UsersController, AuditController, SettingsController, ProductsController, DistributorsController, CatalogController, CustomersController, AccountController, OrdersController, QuotesController, DeliveryRunsController, RemitosController, DocumentsPreviewController, PosController, CashRegisterController, ArcaController, InvoicesController, AiController, PurchasingController, WhatsappWebhookController, ConversationsController, WhatsappSettingsController, AgentController, WebhooksController, RetentionController, FollowupsController, ReturnsController, DashboardController, ConsumptionController],
   providers: [
     AuthService,
     UsersService,
@@ -138,6 +142,10 @@ class HealthController {
     ReturnsService,
     DashboardService,
     ConsumptionService,
+    BackupsService,
+    SystemStatusService,
+    ExportsService,
+    ImportsService,
     RealtimeGateway,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },

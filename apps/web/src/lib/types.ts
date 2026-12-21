@@ -1,4 +1,4 @@
-import type { Permission, Role, UiAccent, UiTheme } from '@ned/shared';
+import type { Permission, Role, UiAccent, UiFontSize, UiTheme } from '@ned/shared';
 
 export interface Me {
   id: string;
@@ -12,6 +12,7 @@ export interface Me {
   hasPin: boolean;
   uiAccent: UiAccent;
   uiTheme: UiTheme;
+  uiFontSize: UiFontSize;
   lastLoginAt: string | null;
 }
 

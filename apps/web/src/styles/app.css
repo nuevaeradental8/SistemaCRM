@@ -29,6 +29,10 @@
   color-scheme: dark;
 }
 /* Acentos elegibles por usuario (4) */
+/* Tamaño de la letra del usuario: escala toda la interfaz (todas las medidas están en px). */
+:root[data-font='chica'] { zoom: 0.9; }
+:root[data-font='grande'] { zoom: 1.15; }
+:root[data-font='muy_grande'] { zoom: 1.3; }
 :root[data-accent='azul'] { --accent: #2a5ba8; --accent-soft: #dfe8f7; }
 :root[data-accent='violeta'] { --accent: #6b46c1; --accent-soft: #ece5fa; }
 :root[data-accent='verde'] { --accent: #2f7d4a; --accent-soft: #ddf0e3; }

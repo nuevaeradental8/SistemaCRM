@@ -118,12 +118,21 @@ export const DEFAULT_SETTINGS = {
       rule('arca.cae_error', ['admin', 'ventas'], ['admin']),
       rule('arca.cert_expiring', ['admin'], ['admin']),
       rule('backup.failed', ['admin'], ['admin']),
+      rule('system.disk_full', ['admin'], ['admin']),
       rule('ai.key_error', ['admin'], ['admin']),
       rule('ai.budget', ['admin'], ['admin']),
       rule('security.account_locked', ['admin'], ['admin']),
     ],
   },
   security: { idleLogoutHours: 8, screenLockMinutes: 10 },
+  // 19.2 y 19.5: horarios (hora Argentina) y retención de referencia (la aplican las reglas del almacenamiento).
+  backup: {
+    schedule: ['03:00', '13:30', '20:30'],
+    filesSchedule: '03:30',
+    // TODO(confirmar) 19.5: cuánto se guardan las copias de cierre de mes (lo indica el contador).
+    retention: { intraday: 7, daily: 14, weekly: 8, monthly: 12, manual: 90 },
+    beforeRiskyOps: true,
+  },
   sales: {
     paymentMethods: [
       { key: 'efectivo', label: 'Efectivo', active: true, channels: ['mostrador'] },
@@ -186,6 +195,7 @@ export const DEFAULT_TO_CONFIRM = [
   'delivery.slots',
   'delivery.weekdays',
   'delivery.lateToleranceMin',
+  'backup.retention',
 ];
 
 /** Listas de catálogo (7.11 Inventario). Se editan con /catalog-lists para poder renombrar y fusionar. */

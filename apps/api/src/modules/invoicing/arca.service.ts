@@ -15,7 +15,7 @@ import { AuditService } from '../audit/audit.service';
 import { JobsService } from '../jobs/jobs.service';
 import { MailService } from '../mail/mail.service';
 import { SettingsService } from '../settings/settings.service';
-import type { SettingsData } from '../settings/settings.model';
+import { DEFAULT_SETTINGS, type SettingsData } from '../settings/settings.model';
 import * as arca from '../arca/client';
 
 type ArcaCert = NonNullable<SettingsData['arcaCert']> & { csrKeyEnc?: EncryptedField | null };
@@ -157,7 +157,8 @@ const NOTIFICATION_LINKS: Record<string, string> = {
   'stock.below_min': '/inventario/reposicion',
   'arca.cae_error': '/facturacion/remitos',
   'arca.cert_expiring': '/configuracion/arca',
-  'backup.failed': '/configuracion',
+  'backup.failed': '/configuracion/datos',
+  'system.disk_full': '/configuracion/datos',
   'ai.key_error': '/configuracion/agente',
   'ai.budget': '/configuracion/agente',
   'security.account_locked': '/configuracion/usuarios',
@@ -165,7 +166,8 @@ const NOTIFICATION_LINKS: Record<string, string> = {
 
 /** Avisos según Configuración → Avisos: en la app (Inicio → "Para atender") y por email. */
 export async function notify(conn: Connection, s: SettingsData, mail: MailService, event: string, subject: string, text: string) {
-  const rule = s.notifications.rules.find((r) => r.event === event);
+  // Un evento que sumó una etapa posterior a la configuración guardada usa la regla por defecto.
+  const rule = s.notifications.rules.find((r) => r.event === event) ?? DEFAULT_SETTINGS.notifications.rules.find((r) => r.event === event);
   if (rule?.inApp.length) {
     await conn.model('Notification').create({ event, title: subject, text, roles: rule.inApp, link: NOTIFICATION_LINKS[event] ?? null, at: new Date() });
   }

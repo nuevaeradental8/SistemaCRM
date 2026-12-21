@@ -1,4 +1,4 @@
-import { HUMAN_ROLES, ROLES, UI_ACCENTS, UI_THEMES, type Role, type UiAccent, type UiTheme } from '@ned/shared';
+import { HUMAN_ROLES, ROLES, UI_ACCENTS, UI_FONT_SIZES, UI_THEMES, type Role, type UiAccent, type UiFontSize, type UiTheme } from '@ned/shared';
 import { Schema, Types, type InferSchemaType } from 'mongoose';
 
 const audit = {
@@ -24,6 +24,7 @@ export interface UserDoc {
   lastLoginAt: Date | null;
   uiAccent: UiAccent;
   uiTheme: UiTheme;
+  uiFontSize: UiFontSize;
   example: boolean;
   createdBy: Types.ObjectId | null;
   updatedBy: Types.ObjectId | null;
@@ -48,6 +49,7 @@ export const userSchema = new Schema<UserDoc>(
     lastLoginAt: { type: Date, default: null },
     uiAccent: { type: String, enum: UI_ACCENTS, default: 'petroleo' },
     uiTheme: { type: String, enum: UI_THEMES, default: 'system' },
+    uiFontSize: { type: String, enum: UI_FONT_SIZES, default: 'normal' },
     example: { type: Boolean, default: false },
     ...audit,
   },
@@ -67,6 +69,7 @@ export const publicUser = (u: UserDoc) => ({
   lastLoginAt: u.lastLoginAt,
   uiAccent: u.uiAccent,
   uiTheme: u.uiTheme,
+  uiFontSize: u.uiFontSize ?? 'normal',
 });
 
 // 5.1.b — una sesión por familia de refresh tokens: el _id (sid) es la familia.

@@ -72,6 +72,7 @@ export const SETTINGS_TABS: Tab[] = [
   { to: '/configuracion/avisos', label: 'Avisos' },
   { to: '/configuracion/agente', label: 'Agente e integraciones' },
   { to: '/configuracion/auditoria', label: 'Auditoría' },
+  { to: '/configuracion/datos', label: 'Datos y sistema' },
 ];
 
 export const can = (perms: readonly string[], anyOf: readonly string[]) => anyOf.length === 0 || anyOf.some((p) => perms.includes(p));
